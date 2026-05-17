@@ -1,0 +1,1874 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Expenditure &amp; FCF Dashboard · 2569</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<!-- Firebase (compat SDK — works without bundler) -->
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<style>
+  :root {
+    --bg:#0b1020; --panel:#131a2e; --panel-2:#1a2240; --line:#222b48;
+    --text:#e6ecff; --muted:#8a93b8; --accent:#7c9cff; --accent-2:#5ce1c0;
+    --warn:#ffb454; --danger:#ff6b81; --good:#4ade80;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:'Inter','Noto Sans Thai',system-ui,sans-serif;font-size:14px}
+  a{color:var(--accent)}
+  .app{display:grid;grid-template-columns:240px 1fr;min-height:100vh}
+  .sidebar{background:linear-gradient(180deg,#0d1428,#0b1020);border-right:1px solid var(--line);padding:22px 16px;position:sticky;top:0;height:100vh}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px;margin-bottom:24px;letter-spacing:.2px}
+  .brand .dot{width:10px;height:10px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent-2));box-shadow:0 0 18px rgba(124,156,255,.6)}
+  .nav{display:flex;flex-direction:column;gap:4px}
+  .nav button{display:flex;align-items:center;gap:10px;text-align:left;background:transparent;color:var(--muted);border:none;padding:10px 12px;border-radius:8px;cursor:pointer;font:inherit;font-weight:500}
+  .nav button:hover{background:#182040;color:var(--text)}
+  .nav button.active{background:linear-gradient(90deg,rgba(124,156,255,.18),rgba(92,225,192,.06));color:var(--text);border:1px solid rgba(124,156,255,.25)}
+  .nav .ic{width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;color:var(--accent)}
+  .sidebar .foot{position:absolute;bottom:14px;left:16px;right:16px;font-size:11px;color:var(--muted)}
+  .main{padding:28px 32px 60px}
+  .topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px;gap:12px;flex-wrap:wrap}
+  .title{font-size:22px;font-weight:700;letter-spacing:.2px}
+  .subtitle{color:var(--muted);font-size:12px;margin-top:2px}
+  .pill{padding:5px 10px;border-radius:999px;background:#182040;border:1px solid var(--line);color:var(--muted);font-size:11px}
+  .btn{background:#1a2240;border:1px solid var(--line);color:var(--text);padding:8px 12px;border-radius:8px;cursor:pointer;font:inherit;font-size:12px}
+  .btn:hover{border-color:var(--accent)}
+  .btn.primary{background:linear-gradient(135deg,#3b6bff,#6a8dff);border-color:transparent}
+  .btn.ghost{background:transparent}
+  .grid{display:grid;gap:16px}
+  .cards{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+  .card{background:linear-gradient(180deg,var(--panel),var(--panel-2));border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:0 1px 0 rgba(255,255,255,.02) inset}
+  .card h3{margin:0 0 6px;font-size:11px;color:var(--muted);font-weight:600;letter-spacing:.8px;text-transform:uppercase}
+  .card .value{font-size:24px;font-weight:700;letter-spacing:.2px}
+  .card .delta{font-size:12px;color:var(--muted);margin-top:6px}
+  .delta.up{color:var(--good)}
+  .delta.down{color:var(--danger)}
+  .row-2{grid-template-columns:1.5fr 1fr}
+  .row-3{grid-template-columns:repeat(3,1fr)}
+  @media (max-width:1100px){.row-2,.row-3{grid-template-columns:1fr}}
+  .panel{background:linear-gradient(180deg,var(--panel),var(--panel-2));border:1px solid var(--line);border-radius:14px;padding:18px}
+  .panel h2{margin:0 0 4px;font-size:14px;font-weight:600}
+  .panel .hint{color:var(--muted);font-size:12px;margin-bottom:10px}
+  .chart-box{position:relative;width:100%;height:320px}
+  .chart-box.lg{height:380px}
+  .chart-box.sm{height:240px}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{text-align:right;padding:8px 8px;border-bottom:1px solid var(--line)}
+  th:first-child,td:first-child{text-align:left}
+  th{color:var(--muted);font-weight:600;text-transform:uppercase;font-size:10.5px;letter-spacing:.6px}
+  tr.actual td{color:var(--text)}
+  tr.forecast td{color:var(--muted)}
+  td input, label input[data-key]{background:#0e1530;border:1px solid var(--line);color:var(--text);border-radius:6px;padding:5px 7px;width:92px;text-align:right;font:inherit;font-size:12.5px}
+  td input:focus, label input[data-key]:focus{outline:none;border-color:var(--accent)}
+  td select{background:#0e1530;border:1px solid var(--line);color:var(--text);border-radius:6px;padding:5px 7px;font:inherit;font-size:12.5px;min-width:96px}
+  td select:focus{outline:none;border-color:var(--accent)}
+  td input.out-name{width:100%;text-align:left;min-width:200px}
+  td input.out-amt{width:110px}
+  button.icon-btn{background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:6px;padding:5px 9px;cursor:pointer;font:inherit;font-size:12px}
+  button.icon-btn:hover{border-color:var(--danger);color:var(--danger)}
+  /* Login overlay */
+  .login-overlay{position:fixed;inset:0;background:rgba(11,16,32,.92);backdrop-filter:blur(6px);z-index:9999;display:none;align-items:center;justify-content:center}
+  .login-overlay.show{display:flex}
+  .login-card{background:linear-gradient(180deg,var(--panel),var(--panel-2));border:1px solid var(--line);border-radius:16px;padding:36px 32px;max-width:420px;width:90%;text-align:center;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+  .login-card h2{margin:0 0 8px;font-size:22px}
+  .login-card p{color:var(--muted);font-size:13px;line-height:1.6;margin:0 0 22px}
+  .login-card .gbtn{display:inline-flex;align-items:center;gap:10px;background:#fff;color:#1f2937;border:none;border-radius:8px;padding:12px 20px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:transform .12s}
+  .login-card .gbtn:hover{transform:translateY(-1px)}
+  .login-card .gbtn svg{width:18px;height:18px}
+  .login-card .err{color:var(--danger);font-size:12px;margin-top:14px;min-height:16px}
+  .user-pill{display:inline-flex;align-items:center;gap:8px;padding:5px 10px 5px 5px;border-radius:999px;background:#182040;border:1px solid var(--line);font-size:11px;color:var(--text)}
+  .user-pill .avatar{width:20px;height:20px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent-2));display:flex;align-items:center;justify-content:center;font-weight:700;font-size:10px;color:#0b1020}
+  button.add-btn{background:rgba(124,156,255,.1);border:1px dashed rgba(124,156,255,.4);color:var(--accent);border-radius:6px;padding:6px 12px;cursor:pointer;font:inherit;font-size:12px}
+  button.add-btn:hover{background:rgba(124,156,255,.18)}
+  tr.add-row td{border-bottom:1px solid var(--line);padding:6px 8px}
+  tr.month-divider td{border-top:2px solid var(--line)}
+  td .btn{font-size:11px;padding:6px 9px}
+  tr.actual td input{background:#0c1f1a;border-color:#1f3a30}
+  tr.actual td input:focus{border-color:var(--accent-2)}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;color:var(--muted);font-size:12px;margin-top:4px}
+  .legend .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:middle}
+  .badge{display:inline-block;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:600}
+  .badge.good{background:rgba(74,222,128,.15);color:var(--good)}
+  .badge.warn{background:rgba(255,180,84,.15);color:var(--warn)}
+  .badge.bad{background:rgba(255,107,129,.15);color:var(--danger)}
+  .badge.info{background:rgba(124,156,255,.15);color:var(--accent)}
+  .tip{padding:12px 14px;border-radius:10px;background:rgba(124,156,255,.08);border:1px solid rgba(124,156,255,.25);color:var(--text);font-size:13px;line-height:1.55}
+  .tip.warn{background:rgba(255,180,84,.06);border-color:rgba(255,180,84,.25)}
+  .tip.bad{background:rgba(255,107,129,.06);border-color:rgba(255,107,129,.25)}
+  .tip.good{background:rgba(74,222,128,.06);border-color:rgba(74,222,128,.25)}
+  .tip b{color:var(--accent-2)}
+  .kpi-mini{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:8px;background:#0e1530;border:1px solid var(--line)}
+  .kpi-mini span{color:var(--muted);font-size:12px}
+  .kpi-mini b{font-size:14px}
+  .view{display:none}
+  .view.active{display:block}
+  .hide{display:none !important}
+  .scroll-x{overflow-x:auto}
+  .footnote{color:var(--muted);font-size:11px;margin-top:10px}
+  .sticky-col{position:sticky;left:0;background:var(--panel)}
+  details{background:#0e1530;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px}
+  details summary{cursor:pointer;color:var(--muted);font-size:12px}
+  .reco-list{display:grid;gap:10px}
+  .month-cell{font-weight:600}
+  .num{font-variant-numeric:tabular-nums}
+  .neg, tr.actual td.neg, tr.forecast td.neg{color:var(--danger)}
+  .pos, tr.actual td.pos, tr.forecast td.pos{color:var(--good)}
+</style>
+</head>
+<body>
+<!-- Login overlay (shown when cloud sync is enabled and user not signed in) -->
+<div class="login-overlay" id="loginOverlay">
+  <div class="login-card">
+    <h2>Expenditure &amp; FCF Dashboard</h2>
+    <p>เข้าสู่ระบบเพื่อ sync ข้อมูลข้ามเครื่อง · เห็นแบบ realtime ระหว่างคนในครอบครัว</p>
+    <button class="gbtn" id="googleSignInBtn">
+      <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+      Sign in with Google
+    </button>
+    <div class="err" id="loginErr"></div>
+  </div>
+</div>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand"><span class="dot"></span> <span data-year-label="Expenditure & FCF · {Y}">Expenditure &amp; FCF · 2569</span></div>
+    <nav class="nav" id="nav">
+      <button data-view="expense" class="active"><span class="ic">📊</span> ค่าใช้จ่ายรายเดือน</button>
+      <button data-view="fcf"><span class="ic">💧</span> FCF / สภาพคล่อง</button>
+      <button data-view="trend"><span class="ic">📈</span> Trend &amp; วิเคราะห์</button>
+      <button data-view="passive"><span class="ic">🌱</span> Passive Income</button>
+    </nav>
+    <div class="foot">
+      <span data-year-label="ปีปัจจุบัน: {Y} · ปีอ้างอิง: {P}">ปีปัจจุบัน: 2569 · ปีอ้างอิง: 2568</span><br>
+      💾 บันทึกอัตโนมัติใน localStorage<br>
+      <span style="color:var(--muted);font-size:10.5px">ข้อมูลจะอยู่แม้ปิด browser / รีสตาร์ทเครื่อง · กด Export เพื่อ backup เป็นไฟล์ JSON</span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <div class="title" id="viewTitle">ค่าใช้จ่ายรายเดือน · 2569</div>
+        <div class="subtitle" id="viewSub">วันนี้ <span id="today"></span> · เดือนปัจจุบัน <b id="curMonthLabel"></b></div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <span class="pill" id="actualPill">Actual: Jan–Apr</span>
+        <span class="pill" id="forecastPill">Forecast: May–Dec</span>
+        <span class="pill" id="savedPill" title="บันทึกอัตโนมัติ · ข้อมูลจะอยู่แม้รีสตาร์ทเครื่อง">💾 Auto-saved —</span>
+        <span class="user-pill" id="userPill" style="display:none"><span class="avatar" id="userAvatar"></span><span id="userEmail"></span></span>
+        <button class="btn" id="exportBtn" title="ดาวน์โหลดข้อมูลเป็น JSON สำหรับสำรอง">⤓ Export</button>
+        <button class="btn" id="importBtn" title="โหลดข้อมูลจากไฟล์ JSON">⤒ Import</button>
+        <input type="file" id="importFile" accept="application/json,.json" style="display:none"/>
+        <button class="btn" id="signOutBtn" style="display:none" title="ออกจากระบบ">↩ Sign out</button>
+        <button class="btn ghost" id="resetBtn" title="คืนค่าเริ่มต้นทั้งหมด">↺ Reset</button>
+      </div>
+    </div>
+
+    <!-- VIEW 1 : EXPENSE -->
+    <section class="view active" id="view-expense">
+      <div class="grid cards">
+        <div class="card"><h3>ค่าใช้จ่าย YTD</h3><div class="value num" id="ytdExpense">—</div><div class="delta" id="ytdExpenseDelta"></div></div>
+        <div class="card"><h3>ค่าใช้จ่ายเฉลี่ย/เดือน</h3><div class="value num" id="avgExpense">—</div><div class="delta" id="avgExpenseDelta"></div></div>
+        <div class="card"><h3>Fixed Cost เฉลี่ย/เดือน</h3><div class="value num" id="fixedAvg">—</div><div class="delta">รวมประกัน, ผ่อนบ้าน, utility</div></div>
+        <div class="card"><h3>คาดการณ์ทั้งปี (Full Year)</h3><div class="value num" id="fyExpense">—</div><div class="delta" id="fyExpenseDelta"></div></div>
+      </div>
+
+      <div class="grid row-2" style="margin-top:16px">
+        <div class="panel">
+          <h2>ค่าใช้จ่ายรายเดือน · แบ่ง 4 หมวด</h2>
+          <div class="hint">Stacked bar แยก Living / Fixed / Utility / Variable + เส้นเทียบปี 2568</div>
+          <div class="chart-box"><canvas id="chartExpense"></canvas></div>
+          <div class="legend">
+            <span><span class="sw" style="background:#7c9cff"></span> Living (ค่ากิน/เดินทาง)</span>
+            <span><span class="sw" style="background:#ff6b81"></span> Fixed (หนี้ 1+ ปี)</span>
+            <span><span class="sw" style="background:#5ce1c0"></span> Utility (น้ำ/ไฟ/เน็ต/ส่วนกลาง)</span>
+            <span><span class="sw" style="background:#ffb454"></span> Variable (เที่ยว/sub/อื่นๆ)</span>
+            <span><span class="sw" style="background:#a78bfa"></span> 2568 Prior</span>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>สัดส่วน 4 หมวด (เฉลี่ยทั้งปี)</h2>
+          <div class="hint">ดูว่าค่าใช้จ่ายก้อนใหญ่อยู่ที่หมวดใด</div>
+          <div class="chart-box"><canvas id="chartFixedDonut"></canvas></div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <h2>Trend รายหมวด</h2>
+        <div class="hint">เส้นแยกหมวดรายเดือน เพื่อดูทิศทางและจุดผันผวน</div>
+        <div class="chart-box"><canvas id="chartCategoryTrend"></canvas></div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <h2>รายละเอียด Living / Variable per month</h2>
+        <div class="hint">
+          กรอก <b>Withdraw / Saving / Variable</b> ของแต่ละเดือน · ระบบจะคำนวณ <b>Living</b> และเติมลงตารางหลักให้อัตโนมัติ<br>
+          สูตร: <code>Living = Monthly Income + Withdraw − Saving − Fixed − Variable − Utility</code>
+        </div>
+        <div style="display:flex;gap:12px;align-items:center;margin:10px 0 14px;flex-wrap:wrap">
+          <label style="display:flex;gap:8px;align-items:center;background:#0e1530;border:1px solid var(--line);border-radius:8px;padding:8px 12px">
+            <span style="color:var(--muted);font-size:12px">Monthly Income (รายได้/เดือน · ใช้ทุกเดือน)</span>
+            <input data-key="monthlyIncome" value="0" style="width:120px;font-weight:600"/>
+            <span style="color:var(--muted);font-size:12px">฿</span>
+          </label>
+          <span class="pill" id="livAvgPill">Living เฉลี่ย —</span>
+          <span class="pill" id="livMinPill">Living ต่ำสุด —</span>
+        </div>
+        <div class="scroll-x">
+          <table id="livingDetailTable">
+            <thead><tr>
+              <th>เดือน</th>
+              <th>Withdraw</th>
+              <th>Saving</th>
+              <th>Variable</th>
+              <th>Fixed (auto)</th>
+              <th>Utility</th>
+              <th>Living (auto)</th>
+            </tr></thead>
+            <tbody></tbody>
+            <tfoot><tr id="livingDetailFoot">
+              <th>รวมทั้งปี</th>
+              <th class="num"></th><th class="num"></th><th class="num"></th>
+              <th class="num"></th><th class="num"></th><th class="num"></th>
+            </tr></tfoot>
+          </table>
+        </div>
+        <div class="footnote">หาก Living ติดลบ = รายได้ + Withdraw ไม่พอจ่ายค่าใช้จ่ายเดือนนั้น → ต้องเพิ่ม Withdraw หรือลด Variable</div>
+      </div>
+
+      <div class="grid row-2" style="margin-top:16px">
+        <div class="panel">
+          <h2>รายละเอียด Fixed Cost ในแต่ละเดือน</h2>
+          <div class="hint">กรอกรายละเอียด 5 หมวด ระบบจะ <b>รวมและเติมลงในช่อง Fixed</b> ของตารางหลักให้อัตโนมัติ</div>
+          <div class="scroll-x">
+            <table id="fixedDetailTable">
+              <thead><tr>
+                <th>เดือน</th>
+                <th>ค่าเทอม</th>
+                <th>ประกันสุขภาพ</th>
+                <th>ประกันรถ</th>
+                <th>บำรุงรักษารถ</th>
+                <th>ผ่อนบ้าน</th>
+                <th>รวม Fixed</th>
+              </tr></thead>
+              <tbody></tbody>
+              <tfoot><tr id="fixedDetailFoot">
+                <th>รวมทั้งปี</th>
+                <th class="num"></th><th class="num"></th><th class="num"></th>
+                <th class="num"></th><th class="num"></th><th class="num"></th>
+              </tr></tfoot>
+            </table>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>Fixed Cost — มาจากส่วนไหนเยอะสุด?</h2>
+          <div class="hint">Donut = สัดส่วนทั้งปี · Stacked bar = ลำดับเดือนที่หนัก</div>
+          <div class="chart-box sm"><canvas id="chartFixedDetailDonut"></canvas></div>
+          <div class="chart-box sm" style="margin-top:8px"><canvas id="chartFixedDetailBar"></canvas></div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <h2>Fixed Cost · YoY <span id="yoyYearLabel" style="color:var(--muted);font-weight:500">(ปีก่อน vs ปีนี้)</span> + Survive Mode (Crisis)</h2>
+        <div class="hint">
+          <b>Survive Mode</b> = กรณีต้องประหยัดสุดขีด ตัดค่า <b>ประกันสุขภาพ</b> และ <b>ผ่อนบ้าน</b> ออก เก็บเฉพาะค่าจำเป็นที่หลีกเลี่ยงไม่ได้
+        </div>
+        <div class="grid row-2">
+          <div>
+            <div class="chart-box"><canvas id="chartFixedYoY"></canvas></div>
+          </div>
+          <div class="scroll-x">
+            <table id="fixedYoYTable">
+              <thead><tr>
+                <th>หมวด</th>
+                <th id="yoyPriorHead">ปีก่อน</th>
+                <th id="yoyCurHead">ปีนี้</th>
+                <th>Δ YoY</th>
+                <th>Crisis</th>
+                <th>Save</th>
+              </tr></thead>
+              <tbody></tbody>
+              <tfoot><tr id="fixedYoYFoot">
+                <th>รวม</th>
+                <th class="num"></th><th class="num"></th><th class="num"></th>
+                <th class="num"></th><th class="num"></th>
+              </tr></tfoot>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <h2>ตารางบันทึก ค่าใช้จ่าย · แก้ค่าได้ทุกเดือน</h2>
+        <div class="hint">
+          <span class="badge good">Actual</span> = บันทึกจริงแล้ว ·
+          <span class="badge info">Forecast</span> = คาดการณ์ (ปรับได้) ·
+          กรอกค่าทั้ง 4 ช่อง แล้วกด <b>💾 บันทึก Actual</b> เพื่อ lock เป็นข้อมูลจริง
+        </div>
+        <div class="scroll-x">
+          <table id="expTable">
+            <thead><tr>
+              <th>เดือน</th>
+              <th>Living</th>
+              <th>Fixed</th>
+              <th>Utility</th>
+              <th>Variable</th>
+              <th data-year-label="รวม {Y}">รวม 2569</th>
+              <th data-year-label="{P}">2568</th>
+              <th>YoY</th>
+              <th style="text-align:center">Action</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="footnote">
+          <b>Living</b> = ค่ากิน + เดินทางรายวัน ·
+          <b>Fixed</b> = ผ่อนบ้าน, ประกันรถ/สุขภาพ, ค่าเทอม, บำรุงรักษารถ ·
+          <b>Utility</b> = น้ำ+ไฟ+โทรศัพท์+internet+ส่วนกลาง (default 6,300 ฿/เดือน) ·
+          <b>Variable</b> = ค่าเที่ยว, subscription, อื่นๆ
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <h2>รายการพิเศษ / Memo รายเดือน</h2>
+        <div class="hint">บันทึก remark ว่า fixed/variable cost แต่ละเดือนมาจากไหน · แก้ชื่อ จำนวน หมวดได้ · กดปุ่มลบ/เพิ่มได้เลย</div>
+        <div class="scroll-x"><table id="outTable">
+          <thead><tr><th>เดือน</th><th>รายการ</th><th>จำนวนเงิน</th><th>หมวด</th><th style="text-align:center">Action</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- VIEW 2 : FCF -->
+    <section class="view" id="view-fcf">
+      <div class="grid cards">
+        <div class="card"><h3>เงินสดต้นปี</h3><div class="value num" id="cashOpen">—</div><div class="delta">ยกมาจากปี 2568</div></div>
+        <div class="card"><h3>เงินสด ณ ปัจจุบัน</h3><div class="value num" id="cashNow">—</div><div class="delta" id="cashNowDelta"></div></div>
+        <div class="card"><h3 data-year-label="คาดการณ์สิ้นปี {Y}">คาดการณ์สิ้นปี 2569</h3><div class="value num" id="cashEoY">—</div><div class="delta" id="cashEoYDelta"></div></div>
+        <div class="card"><h3>FCF เฉลี่ย/เดือน</h3><div class="value num" id="avgFcf">—</div><div class="delta" id="avgFcfDelta"></div></div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <h2 data-year-label="เส้นทาง Liquidity {Y} — Actual ถึงปัจจุบัน + Forecast สู่สิ้นปี">เส้นทาง Liquidity 2569 — Actual ถึงปัจจุบัน + Forecast สู่สิ้นปี</h2>
+        <div class="hint">พื้นที่สีจาง = forecast · จุดข้อต่อคือเดือนปัจจุบัน</div>
+        <div class="chart-box lg"><canvas id="chartLiquidity"></canvas></div>
+      </div>
+
+      <div class="grid row-2" style="margin-top:16px">
+        <div class="panel">
+          <h2>Cash Flow รายเดือน (Inflow vs Outflow)</h2>
+          <div class="chart-box"><canvas id="chartFlow"></canvas></div>
+          <div class="legend">
+            <span><span class="sw" style="background:#5ce1c0"></span> เงินเข้า (Salary + Passive + Funding + Others)</span>
+            <span><span class="sw" style="background:#ff6b81"></span> เงินออก (Expense)</span>
+            <span><span class="sw" style="background:#7c9cff"></span> FCF สุทธิ</span>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>ปรับ Forecast เดือนถัดไป</h2>
+          <div class="hint">ใส่ค่าใช้จ่ายและรายได้คาดการณ์เพื่อดู cash runway</div>
+          <div class="scroll-x"><table id="fcfTable">
+            <thead><tr>
+              <th>เดือน</th><th>Salary</th><th>Passive Income</th><th>Funding</th><th>Others</th>
+              <th>Expense</th><th>FCF</th><th>Balance</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table></div>
+          <div class="footnote">
+            <b>Salary</b> = เงินเดือนที่บริษัทโอนเข้ามาในช่วงปลายเดือนนั้นๆ ·
+            <b>Passive Income</b> = Dividend (Stock+Digital) + REIT + Rental ·
+            <b>Funding</b> = เงินกู้ / ทุนที่ได้รับ ·
+            <b>Others</b> = Rebalancing forecast ให้ตรงกับ actual liquidity ใน saving account<br>
+            สูตร: <code>FCF = Salary + Passive Income + Funding + Others − Expense</code>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <h2>Quick Insights</h2>
+        <div id="fcfInsights" class="reco-list"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 3 : TREND -->
+    <section class="view" id="view-trend">
+      <div class="grid cards">
+        <div class="card"><h3 data-year-label="Savings Rate (ปี {Y})">Savings Rate (ปี 2569)</h3><div class="value num" id="savingsRate">—</div><div class="delta" id="savingsRateDelta"></div></div>
+        <div class="card"><h3>สัดส่วน Passive / Total Income</h3><div class="value num" id="passiveRatio">—</div><div class="delta" id="passiveRatioDelta"></div></div>
+        <div class="card"><h3>Expense / Income</h3><div class="value num" id="expRatio">—</div><div class="delta" id="expRatioDelta"></div></div>
+        <div class="card"><h3>Liquidity ขั้นต่ำ (Min)</h3><div class="value num" id="minLiquidity">—</div><div class="delta" id="minLiquidityDelta"></div></div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <h2 id="longTermTitle">ฉาย Liquidity ระยะยาว</h2>
+        <div class="hint">ฉายอนาคตจาก income/expense pattern ปัจจุบันใน dashboard ต่อเนื่องไปข้างหน้า · ปรับ dashboard แล้วเส้นจะอัพเดททันที</div>
+        <div class="chart-box lg"><canvas id="chartLongTerm"></canvas></div>
+      </div>
+
+      <div class="grid row-2" style="margin-top:16px">
+        <div class="panel">
+          <h2>Trend ค่าใช้จ่ายรายเดือน (Smoothed)</h2>
+          <div class="hint">เส้นเฉลี่ยเคลื่อนที่ 3 เดือน + เส้นโน้ม (linear)</div>
+          <div class="chart-box"><canvas id="chartExpTrend"></canvas></div>
+        </div>
+        <div class="panel">
+          <h2 id="incomeStackTitle">สัดส่วน Income Composition</h2>
+          <div class="chart-box"><canvas id="chartIncomeStack"></canvas></div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <h2>คำแนะนำ (Recommendation Engine)</h2>
+        <div class="hint">คำนวณจาก ratio ของรายได้ / ค่าใช้จ่าย / passive income</div>
+        <div id="trendReco" class="reco-list"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 4 : PASSIVE -->
+    <section class="view" id="view-passive">
+      <div class="grid cards">
+        <div class="card"><h3 data-year-label="Passive Income {Y} (Plan)">Passive Income 2569 (Plan)</h3><div class="value num" id="passive69">—</div><div class="delta">Dividend + REIT + Rental</div></div>
+        <div class="card"><h3>Passive ที่ควรจะมี (เพื่อ Cover Fixed Cost)</h3><div class="value num" id="passiveNeed">—</div><div class="delta">≥ Fixed cost รายเดือน</div></div>
+        <div class="card"><h3>Passive ที่ควรจะมี (Cover ทั้งหมด)</h3><div class="value num" id="passiveNeedAll">—</div><div class="delta">≥ Expense รายเดือนเฉลี่ย</div></div>
+        <div class="card"><h3>Gap ที่ต้องปิด</h3><div class="value num" id="passiveGap">—</div><div class="delta" id="passiveGapDelta"></div></div>
+      </div>
+
+      <div class="grid row-2" style="margin-top:16px">
+        <div class="panel">
+          <h2 data-year-label="Passive Income vs ค่าใช้จ่ายรายเดือน ({Y})">Passive Income vs ค่าใช้จ่ายรายเดือน (2569)</h2>
+          <div class="chart-box"><canvas id="chartPassive"></canvas></div>
+          <div class="legend">
+            <span><span class="sw" style="background:#5ce1c0"></span> Passive Income</span>
+            <span><span class="sw" style="background:#7c9cff"></span> Fixed Cost</span>
+            <span><span class="sw" style="background:#ff6b81"></span> Variable / Living</span>
+          </div>
+        </div>
+        <div class="panel">
+          <h2 id="passiveTrajTitle">Passive Income — Trajectory ระยะยาว</h2>
+          <div class="hint">กรอกแผน passive income แต่ละปี · Actual ปีอดีตจะ lock จาก history · ปีปัจจุบันคำนวณสดจาก dashboard</div>
+          <div class="chart-box"><canvas id="chartPassiveTraj"></canvas></div>
+          <div class="scroll-x" style="margin-top:10px">
+            <table id="passivePlanTable">
+              <thead><tr>
+                <th>ปี</th>
+                <th>Plan (เป้า)</th>
+                <th>Actual</th>
+                <th>Δ vs Plan</th>
+                <th>% of Plan</th>
+              </tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <h2>คำแนะนำ Passive Income Portfolio</h2>
+        <div id="passiveReco" class="reco-list"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+/* ==============================================================
+   DATA — initial seed values (Thai year 2569). User edits override these.
+   ============================================================== */
+/* ==============================================================
+   CLOUD SYNC — Firebase (Auth + Firestore)
+   Setup guide: see FIREBASE_SETUP.md in the same folder.
+
+   1) สร้าง Firebase project ที่ https://console.firebase.google.com
+   2) Authentication → Sign-in method → enable "Google"
+   3) Firestore Database → Create database (production mode, location = asia-southeast1)
+   4) Project Settings → Your apps → Web → คัดลอก config มาวางด้านล่าง
+   5) เพิ่ม email สมาชิกครอบครัวเป็น document ใน Firestore collection "whitelist"
+      เช่น: whitelist/papa@gmail.com { name: "Papa" }
+   6) Paste security rules จากไฟล์ FIREBASE_SETUP.md
+   ============================================================== */
+const FIREBASE_CONFIG = {
+  apiKey:            "AIzaSyDqA5MAaYjTDtRbAqSx5KWBZmZQuZtO98M",
+  authDomain:        "family-finance-29d07.firebaseapp.com",
+  projectId:         "family-finance-29d07",
+  storageBucket:     "family-finance-29d07.firebasestorage.app",
+  messagingSenderId: "943250501821",
+  appId:             "1:943250501821:web:0ee6e46b48aaf9a61a87d4",
+  measurementId:     "G-EECGJ7K2G6"
+};
+const FAMILY_DOC_ID = 'main';   // shared family workspace ID (everyone reads/writes here)
+const CLOUD_ENABLED = !FIREBASE_CONFIG.apiKey.includes("REPLACE_ME");
+let cloudAuth = null, cloudDb = null, cloudUnsub = null, cloudWriting = false, cloudSaveTimer = null;
+
+if (CLOUD_ENABLED) {
+  firebase.initializeApp(FIREBASE_CONFIG);
+  cloudAuth = firebase.auth();
+  cloudDb   = firebase.firestore();
+}
+
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+// Dynamic — auto-rolls forward when the system clock crosses a new year
+const _now = new Date();
+const CE_YEAR_NOW = _now.getFullYear();
+const THAI_YEAR_NOW = CE_YEAR_NOW + 543;            // Buddhist Era for the "current" year
+const CURRENT_MONTH_IDX = _now.getMonth();          // 0..11
+const ACTUAL_THROUGH = Math.max(0, CURRENT_MONTH_IDX - 1); // months strictly before current default as actuals
+
+// 2569 Monthly Expense — 4-category seed breakdown
+//   Living   = ค่ากิน + เดินทางรายวัน
+//   Fixed    = หนี้ระยะยาว 1+ ปี (ผ่อนบ้าน 4500 + ประกัน + ค่าเทอม + บำรุงรักษารถ)
+//   Utility  = น้ำ+ไฟ+โทรศัพท์+internet+ส่วนกลาง  (fixed 6300/เดือน)
+//   Variable = เที่ยว, subscription, ค่ารักษาพยาบาล ad-hoc, อื่นๆ
+const UTILITY_FIXED = 6300;
+const expense2569 = {
+  defaults: {
+    // Monthly take-home income applied uniformly to every month (1 global field)
+    monthlyIncome: 70000,
+    // Per-month cash movements that feed the Living formula
+    //   living[i] = monthlyIncome + withdraw[i] - saving[i] - fixed[i] - variable[i] - utility[i]
+    withdraw: [    0, 47367, 32123, 17924, 38462,     0,    0,    0,    0, 15800, 20800, 10800],
+    saving:   [ 8035,     0,     0,     0,     0,  9200, 4200, 4200, 6200,     0,     0,     0],
+    utility:  [ 6300,  6300,  6300,  6300,  6300,  6300, 6300, 6300, 6300,  6300,  6300,  6300],
+    variable: [    0, 35330, 42000,     0,     0,     0, 5000,    0, 3000, 25000,  5000, 20000],
+    // isActual is filled at load-time based on the current month/year (months strictly before current = actual)
+    isActual: new Array(12).fill(false),
+    // Fixed cost 5-category breakdown (sums into state.fixed[] automatically)
+    fixedDetail: {
+      tuition:   [    0, 21050,    0,     0,     0, 0, 0,    0, 0, 0, 25000, 0],
+      healthIns: [ 8978,     0,    0, 28377, 37475, 0, 0,    0, 0, 0,     0, 0],
+      carIns:    [    0,     0,    0,  6560,     0, 0, 0,    0, 0, 0,     0, 0],
+      carMaint:  [    0,     0,    0,     0,     0, 0, 0, 5000, 0, 0,     0, 0],
+      mortgage:  [ 4500,  4500, 4500,  4500,  4500, 4500, 4500, 4500, 4500, 4500, 4500, 4500]
+    }
+  },
+  outstandingByMonth: {
+    Jan: [{n:'ประกันเฟิร์ส (สุขภาพลูก)', a:8978.27, cat:'fixed'}],
+    Feb: [{n:'ค่าเทอม ม.1', a:21050, cat:'fixed'}, {n:'ค่าเสื้อผ้า+หนังสือ', a:5330, cat:'variable'}, {n:'First Reward', a:30000, cat:'variable'}],
+    Mar: [{n:'ไปเที่ยวทะเล (1)', a:24000, cat:'variable'}, {n:'ไปเที่ยวทะเล (2)', a:14000, cat:'variable'}, {n:'เฟิร์สป่วย', a:4000, cat:'variable'}],
+    Apr: [{n:'ค่าประกันตัวเอง', a:28377, cat:'fixed'}, {n:'ประกันรถ', a:6560, cat:'fixed'}],
+    May: [{n:'ค่าประกันมด/ค่าเทอมเฟิร์ส', a:37475, cat:'fixed'}],
+    Jun: [],
+    Jul: [{n:'ตรวจสุขภาพประจำปี (forecast)', a:5000, cat:'variable'}],
+    Aug: [{n:'รถเข้าศูนย์ check ระยะ (forecast)', a:5000, cat:'fixed'}],
+    Sep: [{n:'หาหมอหมอนรองกระดูก (forecast)', a:3000, cat:'variable'}],
+    Oct: [{n:'เที่ยวทะเล (forecast)', a:25000, cat:'variable'}],
+    Nov: [{n:'ค่าเทอมเฟิร์ส (forecast)', a:25000, cat:'fixed'}, {n:'ค่ารถตู้ (forecast)', a:5000, cat:'variable'}],
+    Dec: [{n:'ไปทะเล (forecast)', a:20000, cat:'variable'}]
+  },
+  prior2568:  [70987, 96402, 98987, 66487, 178719, 78987, 55087, 67887, 54287, 117724, 123987, 72050]
+};
+
+// 2569 Liquidity seed values
+const liquidity2569 = {
+  openingCash: 538306,   // brought forward from 2568
+  salary:    [73559, 73559, 68592, 68592, 68592, 68592, 68592, 68592, 68592, 68592, 68592, 68592],
+  bonus:     [0,0,0,0,0,0,0,0,0,0,0,68592],
+  dividendStock:   [0,0,0,0,0,0,0,0,0,0,0,0],
+  dividendDigital: [0,0,0,0,0,0,0,0,0,0,0,0],
+  reit:      [0,0,0,0,0,0,0,0,0,0,0,0],
+  rental:    [0,0,0,0,0,0,0,0,0,0,0,0],
+};
+
+// Last year (2568) — for comparison
+const year2568 = {
+  salary:  [70987, 70987, 73559, 73559, 73559, 73559, 73559, 73559, 73559, 73559, 73559, 73559],
+  bonus:   [0,0,0,0,0,0,0,0,0,0,0,73559],
+  dividend:[0, 72148.31, 52258, 32000, 47586, 64984, 53343, 73700, 57800, 94291, 63947, 81503],
+  expense: [70987, 96402, 98987, 66487, 178719, 78987, 55087, 67887, 54287, 117724, 123987, 72050],
+  liquidity:[563637, 543158, 580620, 493614, 366815, 356374, 350194, 365397, 440620, 478100, 452463, 538306]
+};
+
+// How many years to project forward from activeYear in trend/long-term charts.
+// Projection re-uses the activeYear's monthly income/expense pattern — i.e. the chart shows
+// "if your current dashboard pattern continues, this is where liquidity goes".
+const PROJECTION_YEARS = 4;
+
+/* ==============================================================
+   STATE — editable forecast persisted in localStorage
+   ============================================================== */
+const LS_KEY = 'finance-dashboard-2569-v6';   // bumped — schema adds funding + others (FCF inflows)
+const BASE_THAI_YEAR = 2569;                  // year the seed defaults are calibrated to
+const FIXED_KEYS = ['tuition','healthIns','carIns','carMaint','mortgage'];
+const FIXED_LABELS = {
+  tuition:'ค่าเทอม', healthIns:'ประกันสุขภาพ', carIns:'ประกันรถ',
+  carMaint:'บำรุงรักษารถ', mortgage:'ผ่อนบ้าน'
+};
+const FIXED_COLORS = {
+  tuition:'#a78bfa', healthIns:'#ff6b81', carIns:'#ffb454',
+  carMaint:'#5ce1c0', mortgage:'#7c9cff'
+};
+// Yearly fixed-cost baselines (used when no history snapshot exists for that year)
+const FIXED_PRIOR_BASELINE = {
+  2568: { healthIns: 73300, carIns: 8340, carMaint: 12000, tuition: 104450, mortgage: 54000 }
+};
+// In Survive/Crisis mode these categories are cut to zero — keep only unavoidable items
+const CRISIS_CUT_KEYS = ['healthIns', 'mortgage'];
+let state = loadState();
+function emptyOutstanding() {
+  const o = {}; MONTHS.forEach(m=> o[m] = []); return o;
+}
+function isActualDefaultsFor(year) {
+  // For the active "current" year: months strictly before today are actual; this year/in-progress month = forecast.
+  // For any past year: all months are actual.
+  if (year < THAI_YEAR_NOW) return new Array(12).fill(true);
+  if (year > THAI_YEAR_NOW) return new Array(12).fill(false);
+  return [...Array(12)].map((_,i)=> i < CURRENT_MONTH_IDX);
+}
+// Build the seed snapshot for 2569 (base year) — uses the calibrated defaults
+function seed2569() {
+  const d = expense2569.defaults, fd = d.fixedDetail;
+  return {
+    monthlyIncome: d.monthlyIncome,
+    withdraw:  [...d.withdraw],
+    saving:    [...d.saving],
+    utility:   [...d.utility],
+    variable:  [...d.variable],
+    isActual:  isActualDefaultsFor(BASE_THAI_YEAR),
+    tuition:   [...fd.tuition],
+    healthIns: [...fd.healthIns],
+    carIns:    [...fd.carIns],
+    carMaint:  [...fd.carMaint],
+    mortgage:  [...fd.mortgage],
+    fixed:     new Array(12).fill(0),
+    living:    new Array(12).fill(0),
+    salary:    [...liquidity2569.salary],
+    bonus:     [...liquidity2569.bonus],
+    dividendStock: [...liquidity2569.dividendStock],
+    dividendDigital: [...liquidity2569.dividendDigital],
+    reit:      [...liquidity2569.reit],
+    rental:    [...liquidity2569.rental],
+    funding:   new Array(12).fill(0),
+    others:    new Array(12).fill(0),
+    outstanding: JSON.parse(JSON.stringify(expense2569.outstandingByMonth)),
+    openingCash: liquidity2569.openingCash
+  };
+}
+// Generic year bootstrap: carries the prior year forward as the new year's forecast
+function bootstrapYearData(year, prior) {
+  // When a new year starts, last year's monthly breakdown becomes the starting forecast.
+  // User edits only where things change — dashboard remains the single source of truth.
+  return {
+    monthlyIncome: prior ? prior.monthlyIncome : 70000,
+    withdraw:  prior ? [...prior.withdraw]  : new Array(12).fill(0),
+    saving:    prior ? [...prior.saving]    : new Array(12).fill(0),
+    utility:   prior ? [...prior.utility]   : new Array(12).fill(UTILITY_FIXED),
+    variable:  prior ? [...prior.variable]  : new Array(12).fill(0),
+    isActual:  isActualDefaultsFor(year),
+    // Carry every fixed-cost line forward as the starting forecast
+    tuition:   prior ? [...prior.tuition]   : new Array(12).fill(0),
+    healthIns: prior ? [...prior.healthIns] : new Array(12).fill(0),
+    carIns:    prior ? [...prior.carIns]    : new Array(12).fill(0),
+    carMaint:  prior ? [...prior.carMaint]  : new Array(12).fill(0),
+    mortgage:  prior ? [...prior.mortgage]  : new Array(12).fill(4500),
+    fixed:     new Array(12).fill(0),
+    living:    prior ? [...prior.living]    : new Array(12).fill(50000),
+    outstanding: prior && prior.outstanding
+                   ? JSON.parse(JSON.stringify(prior.outstanding))
+                   : emptyOutstanding(),
+    // Income side — replicate prior year's pattern; user adjusts in-dashboard
+    salary:    prior ? [...prior.salary]          : new Array(12).fill(70000),
+    bonus:     prior ? [...prior.bonus]           : [0,0,0,0,0,0,0,0,0,0,0,0],
+    dividendStock:   prior ? [...prior.dividendStock]   : new Array(12).fill(0),
+    dividendDigital: prior ? [...prior.dividendDigital] : new Array(12).fill(0),
+    reit:      prior ? [...prior.reit]    : new Array(12).fill(0),
+    rental:    prior ? [...prior.rental]  : new Array(12).fill(0),
+    funding:   prior ? [...prior.funding] : new Array(12).fill(0),
+    others:    prior ? [...prior.others]  : new Array(12).fill(0)
+  };
+}
+// Snapshot of a year's data into a compact history entry (used as the prior-year reference)
+function snapshotHistory(yearData) {
+  const totals = [...Array(12)].map((_,i)=>
+    yearData.living[i]+yearData.fixed[i]+yearData.utility[i]+yearData.variable[i]);
+  // running liquidity (starts at openingCash, accumulates fcf)
+  const liq = [];
+  let bal = yearData.openingCash || 0;
+  for (let i=0;i<12;i++) {
+    const inc = (yearData.salary[i]||0) + (yearData.bonus[i]||0)
+              + (yearData.dividendStock[i]||0) + (yearData.dividendDigital[i]||0)
+              + (yearData.reit[i]||0) + (yearData.rental[i]||0);
+    bal += inc - totals[i];
+    liq.push(bal);
+  }
+  return {
+    monthlyExpense: totals,
+    monthlyLiquidity: liq,
+    salary: [...yearData.salary],
+    bonus:  [...yearData.bonus],
+    dividend: yearData.dividendStock.map((v,i)=>
+      v + (yearData.dividendDigital[i]||0) + (yearData.reit[i]||0) + (yearData.rental[i]||0)),
+    fixedBreakdown: FIXED_KEYS.reduce((o,k)=> (o[k] = (yearData[k]||[]).reduce((s,v)=>s+(+v||0),0), o), {}),
+    closingCash: liq[11]
+  };
+}
+function defaultState() {
+  const s = seed2569();
+  s.activeYear = BASE_THAI_YEAR;
+  s.passivePlan = {};
+  // Seed history with the hardcoded 2568 baseline so prior-year ref works from day 1
+  s.history = {
+    2568: {
+      monthlyExpense:   [...year2568.expense],
+      monthlyLiquidity: [...year2568.liquidity],
+      salary:           [...year2568.salary],
+      bonus:            [...year2568.bonus],
+      dividend:         [...year2568.dividend],
+      closingCash:      year2568.liquidity[11]
+    }
+  };
+  recomputeDerived(s);
+  // If today is already past the base year, auto-roll forward right away
+  runYearRollover(s);
+  return s;
+}
+// Walk forward from s.activeYear up to THAI_YEAR_NOW, snapshotting + bootstrapping each step
+function runYearRollover(s) {
+  while (s.activeYear < THAI_YEAR_NOW) {
+    // Freeze finalized totals of the year now closing
+    s.history[s.activeYear] = snapshotHistory(s);
+    const closing = s.history[s.activeYear].closingCash;
+    // Move on to the next year — pass the whole state so the breakdown carries forward
+    const next = bootstrapYearData(s.activeYear + 1, s);
+    // Copy next-year fields into s (mutate, so existing references keep working)
+    Object.assign(s, next, { openingCash: closing });
+    s.activeYear += 1;
+    recomputeDerived(s);
+  }
+}
+function recomputeDerived(s=state) {
+  // Fixed = sum of the 5 sub-category arrays
+  for (let i=0;i<12;i++) {
+    s.fixed[i] = FIXED_KEYS.reduce((sum,k)=> sum + (+s[k][i]||0), 0);
+  }
+  // Living = income + withdraw − saving − fixed − variable − utility
+  const inc = +s.monthlyIncome || 0;
+  for (let i=0;i<12;i++) {
+    s.living[i] = inc + (+s.withdraw[i]||0) - (+s.saving[i]||0)
+                  - s.fixed[i] - (+s.variable[i]||0) - (+s.utility[i]||0);
+  }
+}
+// kept as alias for backward compatibility with any earlier call sites
+const recomputeFixed = recomputeDerived;
+function loadState() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (!raw) return defaultState();
+    const merged = Object.assign(defaultState(), JSON.parse(raw));
+    if (!merged.history) merged.history = {};
+    if (!merged.activeYear) merged.activeYear = BASE_THAI_YEAR;
+    if (!merged.passivePlan || typeof merged.passivePlan !== 'object') merged.passivePlan = {};
+    if (merged.openingCash == null) merged.openingCash = liquidity2569.openingCash;
+    // Migration: clear legacy 500฿ seed in dividendDigital[0] if user never touched it
+    if (Array.isArray(merged.dividendDigital)
+        && merged.dividendDigital[0] === 500
+        && merged.dividendDigital.slice(1).every(v => !v)) {
+      merged.dividendDigital = new Array(12).fill(0);
+    }
+    recomputeDerived(merged);
+    runYearRollover(merged);     // auto-shift forward if calendar moved past stored activeYear
+    return merged;
+  } catch { return defaultState(); }
+}
+// Prior-year reference: read from history; if missing, return zeros
+function priorYearRef() {
+  return (state.history && state.history[state.activeYear - 1]) || null;
+}
+function priorExp(i) { const p = priorYearRef(); return p ? (p.monthlyExpense[i]||0) : 0; }
+function priorLiq(i) { const p = priorYearRef(); return p ? (p.monthlyLiquidity[i]||0) : 0; }
+function priorSalary(i) { const p = priorYearRef(); return p ? (p.salary[i]||0) + (p.bonus[i]||0) : 0; }
+function priorDividend(i) { const p = priorYearRef(); return p ? (p.dividend[i]||0) : 0; }
+// Prior-year yearly totals per fixed-cost sub-category. Reads history first; falls back to the hardcoded baseline.
+function priorFixedBreakdown() {
+  const p = priorYearRef();
+  if (p && p.fixedBreakdown) return p.fixedBreakdown;
+  return FIXED_PRIOR_BASELINE[state.activeYear-1]
+      || FIXED_KEYS.reduce((o,k)=>(o[k]=0,o), {});
+}
+const LS_TS_KEY = LS_KEY + '__savedAt';
+function saveState() {
+  // Always write to localStorage first (instant + offline cache)
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify(state));
+    const ts = new Date().toISOString();
+    localStorage.setItem(LS_TS_KEY, ts);
+    updateSavedPill(ts);
+  } catch (e) {
+    const pill = document.getElementById('savedPill');
+    if (pill) { pill.textContent = '⚠ บันทึกไม่ได้'; pill.style.color = 'var(--danger)'; }
+    console.error('localStorage save failed:', e);
+  }
+  // Then push to Firestore (debounced 700ms to batch quick edits)
+  if (CLOUD_ENABLED && cloudAuth && cloudAuth.currentUser) {
+    clearTimeout(cloudSaveTimer);
+    cloudSaveTimer = setTimeout(async ()=>{
+      cloudWriting = true;
+      try {
+        await cloudDb.collection('families').doc(FAMILY_DOC_ID).set({
+          state,
+          savedAt:  new Date().toISOString(),
+          savedBy:  cloudAuth.currentUser.email,
+          savedByName: cloudAuth.currentUser.displayName || cloudAuth.currentUser.email
+        });
+        const pill = document.getElementById('savedPill');
+        if (pill) pill.title = `Synced to cloud at ${new Date().toLocaleString()} by ${cloudAuth.currentUser.email}`;
+      } catch (e) {
+        const pill = document.getElementById('savedPill');
+        if (pill) { pill.textContent = '☁ sync failed'; pill.style.color = 'var(--danger)'; }
+        console.error('cloud save failed:', e);
+      } finally { cloudWriting = false; }
+    }, 700);
+  }
+}
+function updateSavedPill(iso) {
+  const pill = document.getElementById('savedPill');
+  if (!pill) return;
+  if (!iso) iso = localStorage.getItem(LS_TS_KEY);
+  if (!iso) { pill.textContent = '💾 ยังไม่มีบันทึก'; return; }
+  const d = new Date(iso);
+  const hh = String(d.getHours()).padStart(2,'0');
+  const mm = String(d.getMinutes()).padStart(2,'0');
+  const date = d.toLocaleDateString('en-CA');
+  pill.textContent = `💾 Saved ${date} ${hh}:${mm}`;
+}
+function resetState() {
+  localStorage.removeItem(LS_KEY);
+  state = defaultState();
+  renderAll();
+}
+
+/* ==============================================================
+   HELPERS
+   ============================================================== */
+const fmtTHB = n => (n==null||isNaN(n)) ? '—'
+  : (n<0 ? '-' : '') + '฿' + Math.abs(Math.round(n)).toLocaleString('en-US');
+const fmtPct = (n, d=1) => (n==null||isNaN(n)) ? '—' : (n*100).toFixed(d)+'%';
+const sum = a => a.reduce((s,x)=>s+(+x||0),0);
+const monthName = i => MONTHS[i];
+
+function totalExpenseForMonth(i){ return state.living[i]+state.fixed[i]+state.utility[i]+state.variable[i]; }
+function fixedAndUtility(i){ return state.fixed[i]+state.utility[i]; }
+function totalExpenseAllMonths(){ return [...Array(12)].map((_,i)=>totalExpenseForMonth(i)); }
+function passiveForMonth(i){ return (state.dividendStock[i]||0)+(state.dividendDigital[i]||0)+(state.reit[i]||0)+(state.rental[i]||0); }
+function activeForMonth(i){ return (state.salary[i]||0)+(state.bonus[i]||0); }
+function fundingForMonth(i){ return (state.funding[i]||0); }
+function othersForMonth(i){ return (state.others[i]||0); }
+function incomeForMonth(i){ return activeForMonth(i)+passiveForMonth(i)+fundingForMonth(i)+othersForMonth(i); }
+function fcfForMonth(i){ return incomeForMonth(i) - totalExpenseForMonth(i); }
+
+function liquidityProjection() {
+  // running balance starting from opening cash
+  let bal = liquidity2569.openingCash;
+  const arr = [];
+  for (let i=0;i<12;i++){
+    bal = bal + fcfForMonth(i);
+    arr.push(bal);
+  }
+  return arr;
+}
+
+/* ==============================================================
+   CHARTS — Chart.js global defaults
+   ============================================================== */
+Chart.defaults.color = '#cdd5f5';
+Chart.defaults.borderColor = '#222b48';
+Chart.defaults.font.family = "'Inter','Noto Sans Thai',sans-serif";
+Chart.defaults.font.size = 11.5;
+
+const charts = {};
+function destroy(id){ if(charts[id]){ charts[id].destroy(); delete charts[id]; } }
+
+/* ----------- VIEW 1: Expense ----------- */
+function renderExpense() {
+  const totals = totalExpenseAllMonths();
+
+  // KPIs
+  const lastActualIdx = state.isActual.lastIndexOf(true);
+  const ytd = sum(totals.slice(0, Math.max(lastActualIdx+1, ACTUAL_THROUGH+1)));
+  const avg = sum(totals)/12;
+  const fy  = sum(totals);
+  const fixedAvg = (sum(state.fixed) + sum(state.utility))/12;
+  const priorArr = [...Array(12)].map((_,i)=>priorExp(i));
+  const prior = sum(priorArr);
+  const priorYtd = sum(priorArr.slice(0, ACTUAL_THROUGH+1));
+
+  $('ytdExpense').textContent = fmtTHB(ytd);
+  const ytdDelta = (ytd-priorYtd)/priorYtd;
+  $('ytdExpenseDelta').innerHTML = `vs 2568 YTD <b class="${ytdDelta<0?'pos':'neg'}">${ytdDelta>=0?'+':''}${fmtPct(ytdDelta)}</b>`;
+
+  $('avgExpense').textContent = fmtTHB(avg);
+  $('avgExpenseDelta').textContent = 'Target ~ 98,941 ฿/เดือน';
+
+  $('fixedAvg').textContent = fmtTHB(fixedAvg);
+  $('fyExpense').textContent = fmtTHB(fy);
+  const fyDelta = (fy-prior)/prior;
+  $('fyExpenseDelta').innerHTML = `vs 2568 full year <b class="${fyDelta<0?'pos':'neg'}">${fyDelta>=0?'+':''}${fmtPct(fyDelta)}</b>`;
+
+  // Stacked bar — 4 categories + prior year line
+  destroy('chartExpense');
+  charts.chartExpense = new Chart($('chartExpense'), {
+    type:'bar',
+    data:{
+      labels: MONTHS,
+      datasets:[
+        { label:'Living',   data:[...state.living],   backgroundColor:'#7c9cff', stack:'s' },
+        { label:'Fixed',    data:[...state.fixed],    backgroundColor:'#ff6b81', stack:'s' },
+        { label:'Utility',  data:[...state.utility],  backgroundColor:'#5ce1c0', stack:'s' },
+        { label:'Variable', data:[...state.variable], backgroundColor:'#ffb454', stack:'s' },
+        { label:`${state.activeYear-1} Prior`, type:'line', data:priorArr, borderColor:'#a78bfa', backgroundColor:'transparent', tension:.3, pointRadius:3, borderDash:[4,4] }
+      ]
+    },
+    options: chartOpts({stacked:true, currency:true})
+  });
+
+  // Donut: 4-category composition (yearly avg)
+  const totalsByCat = {
+    'Living': sum(state.living),
+    'Fixed':  sum(state.fixed),
+    'Utility':sum(state.utility),
+    'Variable':sum(state.variable)
+  };
+  destroy('chartFixedDonut');
+  charts.chartFixedDonut = new Chart($('chartFixedDonut'), {
+    type:'doughnut',
+    data:{
+      labels: Object.keys(totalsByCat),
+      datasets:[{ data: Object.values(totalsByCat),
+        backgroundColor:['#7c9cff','#ff6b81','#5ce1c0','#ffb454'], borderWidth:0 }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ position:'bottom', labels:{boxWidth:10, padding:10}},
+        tooltip:{ callbacks:{ label: c=>` ${c.label}: ${fmtTHB(c.parsed)}` } } },
+      cutout:'62%'
+    }
+  });
+
+  // Category trend lines
+  destroy('chartCategoryTrend');
+  charts.chartCategoryTrend = new Chart($('chartCategoryTrend'), {
+    type:'line',
+    data:{ labels:MONTHS,
+      datasets:[
+        { label:'Living',   data:[...state.living],   borderColor:'#7c9cff', backgroundColor:'rgba(124,156,255,.12)', tension:.3, pointRadius:3, fill:false },
+        { label:'Fixed',    data:[...state.fixed],    borderColor:'#ff6b81', backgroundColor:'rgba(255,107,129,.12)', tension:.3, pointRadius:3, fill:false },
+        { label:'Utility',  data:[...state.utility],  borderColor:'#5ce1c0', backgroundColor:'rgba(92,225,192,.12)', tension:.3, pointRadius:3, fill:false },
+        { label:'Variable', data:[...state.variable], borderColor:'#ffb454', backgroundColor:'rgba(255,180,84,.12)', tension:.3, pointRadius:3, fill:false }
+      ]},
+    options: chartOpts({currency:true})
+  });
+
+  // Table: 4 input columns + total + actual toggle button
+  const tbody = $('expTable').querySelector('tbody');
+  tbody.innerHTML = '';
+  for (let i=0;i<12;i++) {
+    const isActual = !!state.isActual[i];
+    const tot = totalExpenseForMonth(i);
+    const prior = priorExp(i);
+    const yoy = (tot-prior)/prior;
+    const tr = document.createElement('tr');
+    tr.className = isActual ? 'actual' : 'forecast';
+    const inp = (k,v)=> `<input data-key="${k}" data-idx="${i}" value="${Math.round(v)}"/>`;
+    const livNeg = state.living[i] < 0;
+    tr.innerHTML = `
+      <td class="month-cell">${MONTHS[i]} ${isActual?'<span class="badge good">Actual</span>':'<span class="badge info">Forecast</span>'}</td>
+      <td class="num ${livNeg?'neg':''}" title="คำนวณจากตาราง Living/Variable ด้านล่าง"><b>${fmtTHB(state.living[i])}</b> <span class="badge info" style="font-size:9px">auto</span></td>
+      <td class="num" title="คำนวณจากตาราง Fixed Cost ด้านล่าง"><b>${fmtTHB(state.fixed[i])}</b> <span class="badge info" style="font-size:9px">auto</span></td>
+      <td class="num">${inp('utility',  state.utility[i])}</td>
+      <td class="num" title="กรอกในตาราง Living/Variable ด้านล่าง"><b>${fmtTHB(state.variable[i])}</b> <span class="badge info" style="font-size:9px">auto</span></td>
+      <td class="num"><b>${fmtTHB(tot)}</b></td>
+      <td class="num" style="color:var(--muted)">${fmtTHB(prior)}</td>
+      <td class="num ${isActual ? (yoy<0?'pos':'neg') : ''}" ${!isActual?'style="color:var(--muted)"':''}>${yoy>=0?'+':''}${fmtPct(yoy)}</td>
+      <td style="text-align:center">
+        ${ isActual
+            ? `<button class="btn act-btn" data-act="unlock" data-idx="${i}" title="แก้กลับเป็น Forecast">✎ แก้</button>`
+            : `<button class="btn primary act-btn" data-act="lock" data-idx="${i}">💾 บันทึก Actual</button>` }
+      </td>`;
+    tbody.appendChild(tr);
+  }
+  wireInputs();
+  wireActionButtons();
+
+  renderOutstanding();
+  renderLivingDetail();
+  renderFixedDetail();
+}
+
+/* ----- Editable Outstanding / Memo table ----- */
+function escapeAttr(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function renderOutstanding() {
+  const otb = $('outTable').querySelector('tbody');
+  otb.innerHTML = '';
+  MONTHS.forEach((m)=>{
+    if (!state.outstanding[m]) state.outstanding[m] = [];
+    const arr = state.outstanding[m];
+    arr.forEach((it, idx)=>{
+      const tr = document.createElement('tr');
+      if (idx===0) tr.className = 'month-divider';
+      tr.innerHTML = `
+        <td class="month-cell">${idx===0?`<b>${m}</b>`:''}</td>
+        <td><input class="out-name" data-out="name" data-month="${m}" data-row="${idx}" value="${escapeAttr(it.n)}" placeholder="ชื่อรายการ..."/></td>
+        <td class="num"><input class="out-amt" data-out="amt" data-month="${m}" data-row="${idx}" value="${Math.round(it.a||0)}"/></td>
+        <td>
+          <select data-out="cat" data-month="${m}" data-row="${idx}">
+            <option value="fixed" ${it.cat==='fixed'?'selected':''}>Fixed</option>
+            <option value="variable" ${it.cat==='variable'?'selected':''}>Variable</option>
+          </select>
+        </td>
+        <td style="text-align:center"><button class="icon-btn out-del" data-month="${m}" data-row="${idx}" title="ลบรายการ">🗑</button></td>`;
+      otb.appendChild(tr);
+    });
+    // Add row
+    const addTr = document.createElement('tr');
+    addTr.className = 'add-row';
+    addTr.innerHTML = `
+      <td>${arr.length===0?`<b>${m}</b>`:''}</td>
+      <td colspan="4"><button class="add-btn out-add" data-month="${m}">+ เพิ่มรายการ ${m}</button></td>`;
+    otb.appendChild(addTr);
+  });
+  wireOutstanding();
+}
+
+function wireOutstanding() {
+  document.querySelectorAll('[data-out]').forEach(el=>{
+    if (el.dataset.wired==='1') return;
+    el.dataset.wired = '1';
+    el.addEventListener('change', ()=>{
+      const m = el.dataset.month, row = +el.dataset.row, f = el.dataset.out;
+      const it = state.outstanding[m][row];
+      if (!it) return;
+      if (f==='name') it.n = el.value;
+      else if (f==='amt') it.a = +el.value || 0;
+      else if (f==='cat') it.cat = el.value;
+      saveState();
+      renderAll();
+    });
+  });
+  document.querySelectorAll('button.out-del').forEach(el=>{
+    if (el.dataset.wired==='1') return;
+    el.dataset.wired = '1';
+    el.addEventListener('click', ()=>{
+      const m = el.dataset.month, row = +el.dataset.row;
+      state.outstanding[m].splice(row, 1);
+      saveState();
+      renderAll();
+    });
+  });
+  document.querySelectorAll('button.out-add').forEach(el=>{
+    if (el.dataset.wired==='1') return;
+    el.dataset.wired = '1';
+    el.addEventListener('click', ()=>{
+      const m = el.dataset.month;
+      if (!state.outstanding[m]) state.outstanding[m] = [];
+      state.outstanding[m].push({n:'', a:0, cat:'variable'});
+      saveState();
+      renderAll();
+    });
+  });
+}
+
+/* ----- Living / Variable Detail (drives state.living[]) ----- */
+function renderLivingDetail() {
+  // Sync global income input value
+  const incInput = document.querySelector('input[data-key="monthlyIncome"]');
+  if (incInput && document.activeElement !== incInput) incInput.value = Math.round(state.monthlyIncome);
+
+  const tbody = $('livingDetailTable').querySelector('tbody');
+  tbody.innerHTML = '';
+  const tot = { withdraw:0, saving:0, variable:0, fixed:0, utility:0, living:0 };
+  for (let i=0;i<12;i++) {
+    const isActual = !!state.isActual[i];
+    const liv = state.living[i];
+    tot.withdraw += state.withdraw[i];
+    tot.saving   += state.saving[i];
+    tot.variable += state.variable[i];
+    tot.fixed    += state.fixed[i];
+    tot.utility  += state.utility[i];
+    tot.living   += liv;
+    const tr = document.createElement('tr');
+    tr.className = isActual ? 'actual' : 'forecast';
+    const inp = (k,v) => `<input data-key="${k}" data-idx="${i}" value="${Math.round(v)}"/>`;
+    tr.innerHTML = `
+      <td class="month-cell">${MONTHS[i]}</td>
+      <td class="num">${inp('withdraw', state.withdraw[i])}</td>
+      <td class="num">${inp('saving',   state.saving[i])}</td>
+      <td class="num">${inp('variable', state.variable[i])}</td>
+      <td class="num" style="color:var(--muted)">${fmtTHB(state.fixed[i])}</td>
+      <td class="num">${inp('utility',  state.utility[i])}</td>
+      <td class="num ${liv<0?'neg':'pos'}"><b>${fmtTHB(liv)}</b></td>`;
+    tbody.appendChild(tr);
+  }
+  // Footer
+  const ths = $('livingDetailFoot').querySelectorAll('th.num');
+  ths[0].textContent = fmtTHB(tot.withdraw);
+  ths[1].textContent = fmtTHB(tot.saving);
+  ths[2].textContent = fmtTHB(tot.variable);
+  ths[3].textContent = fmtTHB(tot.fixed);
+  ths[4].textContent = fmtTHB(tot.utility);
+  ths[5].textContent = fmtTHB(tot.living);
+
+  // Pills
+  const avg = tot.living/12, minL = Math.min(...state.living);
+  $('livAvgPill').textContent = `Living เฉลี่ย ${fmtTHB(avg)}`;
+  $('livMinPill').innerHTML = `Living ต่ำสุด ${MONTHS[state.living.indexOf(minL)]}: <b class="${minL<0?'neg':''}">${fmtTHB(minL)}</b>`;
+
+  wireInputs();
+}
+
+/* ----- Fixed Cost Detail (5 sub-categories) ----- */
+function renderFixedDetail() {
+  // Table
+  const tbody = $('fixedDetailTable').querySelector('tbody');
+  tbody.innerHTML = '';
+  const colTotals = Object.fromEntries(FIXED_KEYS.map(k=>[k,0]));
+  let grandTotal = 0;
+  for (let i=0;i<12;i++) {
+    const isActual = !!state.isActual[i];
+    const tr = document.createElement('tr');
+    tr.className = isActual ? 'actual' : 'forecast';
+    const cells = FIXED_KEYS.map(k=>{
+      colTotals[k] += state[k][i];
+      return `<td class="num"><input data-key="${k}" data-idx="${i}" value="${Math.round(state[k][i])}"/></td>`;
+    }).join('');
+    const rowSum = state.fixed[i];
+    grandTotal += rowSum;
+    tr.innerHTML = `<td class="month-cell">${MONTHS[i]}</td>${cells}<td class="num"><b>${fmtTHB(rowSum)}</b></td>`;
+    tbody.appendChild(tr);
+  }
+  // Footer totals
+  const foot = $('fixedDetailFoot');
+  const ths = foot.querySelectorAll('th.num');
+  FIXED_KEYS.forEach((k,idx)=> ths[idx].textContent = fmtTHB(colTotals[k]));
+  ths[5].textContent = fmtTHB(grandTotal);
+  wireInputs();
+
+  // Donut: yearly composition
+  destroy('chartFixedDetailDonut');
+  charts.chartFixedDetailDonut = new Chart($('chartFixedDetailDonut'), {
+    type:'doughnut',
+    data:{
+      labels: FIXED_KEYS.map(k=>FIXED_LABELS[k]),
+      datasets:[{
+        data: FIXED_KEYS.map(k=>colTotals[k]),
+        backgroundColor: FIXED_KEYS.map(k=>FIXED_COLORS[k]),
+        borderWidth:0
+      }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{
+        legend:{ position:'right', labels:{boxWidth:10, padding:8, font:{size:11}} },
+        tooltip:{ callbacks:{ label: c=>{
+          const pct = c.parsed / grandTotal;
+          return ` ${c.label}: ${fmtTHB(c.parsed)} (${fmtPct(pct)})`;
+        }}}
+      },
+      cutout:'58%'
+    }
+  });
+
+  // Stacked bar: each month colored by sub-category
+  destroy('chartFixedDetailBar');
+  charts.chartFixedDetailBar = new Chart($('chartFixedDetailBar'), {
+    type:'bar',
+    data:{
+      labels: MONTHS,
+      datasets: FIXED_KEYS.map(k=>({
+        label: FIXED_LABELS[k],
+        data: [...state[k]],
+        backgroundColor: FIXED_COLORS[k],
+        stack:'f'
+      }))
+    },
+    options: chartOpts({stacked:true, currency:true})
+  });
+
+  renderFixedYoY();
+}
+
+/* ----- Fixed Cost YoY + Survive (Crisis) Mode ----- */
+function renderFixedYoY() {
+  const py = state.activeYear - 1, ay = state.activeYear;
+  const prior   = priorFixedBreakdown();
+  const current = FIXED_KEYS.reduce((o,k)=>(o[k] = (state[k]||[]).reduce((s,v)=>s+(+v||0),0), o), {});
+  // Crisis = current with healthIns + mortgage cut to 0
+  const crisis  = FIXED_KEYS.reduce((o,k)=>(o[k] = CRISIS_CUT_KEYS.includes(k) ? 0 : current[k], o), {});
+
+  // Update labels
+  const yh = $('yoyYearLabel'); if (yh) yh.textContent = `(${py} vs ${ay})`;
+  $('yoyPriorHead').textContent = String(py);
+  $('yoyCurHead').textContent   = String(ay);
+
+  // Table
+  const tbody = $('fixedYoYTable').querySelector('tbody');
+  tbody.innerHTML = '';
+  const tot = { prior:0, current:0, crisis:0, save:0 };
+  FIXED_KEYS.forEach(k=>{
+    const p = prior[k]||0, c = current[k]||0, x = crisis[k]||0;
+    const yoy = p ? (c-p)/p : null;
+    const save = c - x;
+    tot.prior += p; tot.current += c; tot.crisis += x; tot.save += save;
+    const yoyTxt = yoy==null ? '—'
+                  : `<span class="${yoy<0?'pos':'neg'}">${yoy>=0?'+':''}${fmtPct(yoy)}</span>`;
+    const cutCls = CRISIS_CUT_KEYS.includes(k) ? 'pos' : '';
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${FIXED_LABELS[k]}</td>
+      <td class="num" style="color:var(--muted)">${fmtTHB(p)}</td>
+      <td class="num"><b>${fmtTHB(c)}</b></td>
+      <td class="num">${yoyTxt}</td>
+      <td class="num ${cutCls}"><b>${fmtTHB(x)}</b>${CRISIS_CUT_KEYS.includes(k)?' <span class="badge bad" style="font-size:9px">cut</span>':''}</td>
+      <td class="num pos">${save>0?fmtTHB(save):'—'}</td>`;
+    tbody.appendChild(tr);
+  });
+  // Footer totals
+  const yoyTot = tot.prior ? (tot.current-tot.prior)/tot.prior : null;
+  const ths = $('fixedYoYFoot').querySelectorAll('th.num');
+  ths[0].textContent = fmtTHB(tot.prior);
+  ths[1].textContent = fmtTHB(tot.current);
+  ths[2].innerHTML   = yoyTot==null ? '—'
+    : `<span class="${yoyTot<0?'pos':'neg'}">${yoyTot>=0?'+':''}${fmtPct(yoyTot)}</span>`;
+  ths[3].textContent = fmtTHB(tot.crisis);
+  ths[4].innerHTML   = `<span class="pos">${fmtTHB(tot.save)}</span>`;
+
+  // Grouped bar chart — 5 categories × 3 series
+  const catLabels = FIXED_KEYS.map(k => FIXED_LABELS[k]);
+  destroy('chartFixedYoY');
+  charts.chartFixedYoY = new Chart($('chartFixedYoY'), {
+    type:'bar',
+    data:{
+      labels: catLabels,
+      datasets: [
+        { label: String(py),     data: FIXED_KEYS.map(k=>prior[k]||0),   backgroundColor:'#a78bfa' },
+        { label: String(ay),     data: FIXED_KEYS.map(k=>current[k]||0), backgroundColor:'#5ce1c0' },
+        { label: 'Survive Mode', data: FIXED_KEYS.map(k=>crisis[k]||0),  backgroundColor:'#ff6b81' }
+      ]
+    },
+    options: chartOpts({currency:true})
+  });
+}
+
+/* ----------- VIEW 2: FCF ----------- */
+function renderFcf() {
+  const liq = liquidityProjection();
+  const opening = liquidity2569.openingCash;
+  const now = liq[ACTUAL_THROUGH];
+  const eoy = liq[11];
+  const avgFcf = sum([...Array(12)].map((_,i)=>fcfForMonth(i)))/12;
+
+  $('cashOpen').textContent = fmtTHB(opening);
+  $('cashNow').textContent  = fmtTHB(now);
+  $('cashNowDelta').innerHTML = `Δ จากต้นปี <b class="${now-opening>=0?'pos':'neg'}">${fmtTHB(now-opening)}</b>`;
+  $('cashEoY').textContent = fmtTHB(eoy);
+  const eoyDelta = eoy - opening;
+  $('cashEoYDelta').innerHTML = `Δ จากต้นปี <b class="${eoyDelta>=0?'pos':'neg'}">${eoyDelta>=0?'+':''}${fmtTHB(eoyDelta)}</b>`;
+  $('avgFcf').textContent = fmtTHB(avgFcf);
+  $('avgFcfDelta').innerHTML = avgFcf>=0 ? '<span class="badge good">เป็นบวก</span>' : '<span class="badge bad">เป็นลบ</span>';
+
+  // Liquidity chart (actual filled, forecast dashed/lighter)
+  const actualPart = liq.map((v,i)=> i<=ACTUAL_THROUGH ? v : null);
+  const forecastPart = liq.map((v,i)=> i>=ACTUAL_THROUGH ? v : null);
+  destroy('chartLiquidity');
+  charts.chartLiquidity = new Chart($('chartLiquidity'), {
+    type:'line',
+    data:{
+      labels: MONTHS,
+      datasets:[
+        { label:'Liquidity (Actual)', data: actualPart, borderColor:'#5ce1c0', backgroundColor:'rgba(92,225,192,.18)', fill:true, tension:.35, pointRadius:4 },
+        { label:'Liquidity (Forecast)', data: forecastPart, borderColor:'#7c9cff', backgroundColor:'rgba(124,156,255,.12)', borderDash:[5,4], fill:true, tension:.35, pointRadius:3 },
+      ]
+    },
+    options: chartOpts({currency:true})
+  });
+
+  // Inflow vs outflow bars + net
+  const inflow  = [...Array(12)].map((_,i)=> incomeForMonth(i));
+  const outflow = [...Array(12)].map((_,i)=> -totalExpenseForMonth(i));
+  const net     = [...Array(12)].map((_,i)=> fcfForMonth(i));
+  destroy('chartFlow');
+  charts.chartFlow = new Chart($('chartFlow'), {
+    type:'bar',
+    data:{ labels:MONTHS,
+      datasets:[
+        { label:'Inflow', data:inflow, backgroundColor:'#5ce1c0' },
+        { label:'Outflow', data:outflow, backgroundColor:'#ff6b81' },
+        { type:'line', label:'FCF', data:net, borderColor:'#7c9cff', backgroundColor:'transparent', tension:.3, pointRadius:3 }
+      ]},
+    options: chartOpts({currency:true})
+  });
+
+  // Table — Salary + Passive + Funding + Others − Expense → FCF → Balance
+  const tbody = $('fcfTable').querySelector('tbody');
+  tbody.innerHTML = '';
+  let bal = opening;
+  for (let i=0;i<12;i++) {
+    const isActual = !!state.isActual[i];
+    const fcf = fcfForMonth(i);
+    bal += fcf;
+    const totalExp = totalExpenseForMonth(i);
+    const passiveTotal = passiveForMonth(i);
+    const tr = document.createElement('tr');
+    tr.className = isActual ? 'actual' : 'forecast';
+    tr.innerHTML = `
+      <td class="month-cell">${MONTHS[i]}</td>
+      <td class="num"><input data-key="salary"        data-idx="${i}" value="${Math.round(state.salary[i])}"/></td>
+      <td class="num" title="ผลรวม Dividend + REIT + Rental ของเดือนนี้: ${fmtTHB(passiveTotal)}"><input data-key="dividendStock" data-idx="${i}" value="${Math.round(state.dividendStock[i])}"/></td>
+      <td class="num"><input data-key="funding"       data-idx="${i}" value="${Math.round(state.funding[i]||0)}"/></td>
+      <td class="num"><input data-key="others"        data-idx="${i}" value="${Math.round(state.others[i]||0)}"/></td>
+      <td class="num">${fmtTHB(totalExp)}</td>
+      <td class="num ${fcf<0?'neg':'pos'}">${fmtTHB(fcf)}</td>
+      <td class="num"><b>${fmtTHB(bal)}</b></td>`;
+    tbody.appendChild(tr);
+  }
+  wireInputs();
+
+  // Insights
+  const monthsNegFcf = net.map((v,i)=>v<0?MONTHS[i]:null).filter(Boolean);
+  const minBal = Math.min(...liq);
+  const minMonth = MONTHS[liq.indexOf(minBal)];
+  const runwayMonths = avgFcf<0 ? Math.floor(now / Math.abs(avgFcf)) : null;
+  const ins = $('fcfInsights');
+  ins.innerHTML = '';
+  pushTip(ins, `เดือน FCF ติดลบ: <b>${monthsNegFcf.length? monthsNegFcf.join(', ') : '— ไม่มี'}</b> · เดือนที่ Liquidity ต่ำสุดของปี = <b>${minMonth}</b> (${fmtTHB(minBal)})`,
+          monthsNegFcf.length>3?'warn':'info');
+  if (runwayMonths!=null) {
+    pushTip(ins, `FCF เฉลี่ยติดลบ — ที่อัตราเดียวกัน เงินสดจะหมดในอีกประมาณ <b>${runwayMonths} เดือน</b>`, 'bad');
+  } else {
+    pushTip(ins, `FCF เฉลี่ยเป็นบวก คาดสิ้นปีคงเหลือ <b>${fmtTHB(eoy)}</b> เพิ่มจากต้นปี <b class="pos">${fmtTHB(eoy-opening)}</b>`, 'good');
+  }
+  const targetEmergency = (sum(state.fixed)+sum(state.utility))/12 * 6;
+  pushTip(ins, `Emergency Fund แนะนำ ≥ 6 เดือนของ fixed cost = <b>${fmtTHB(targetEmergency)}</b> — สถานะปัจจุบัน: ${
+    now >= targetEmergency ? '<span class="badge good">เพียงพอ</span>' : '<span class="badge warn">ยังต่ำกว่าเกณฑ์</span>'}`,
+    now >= targetEmergency ? 'good' : 'warn');
+}
+
+/* ----------- VIEW 3: Trend ----------- */
+function renderTrend() {
+  const totals = totalExpenseAllMonths();
+  const totIncome = sum([...Array(12)].map((_,i)=>incomeForMonth(i)));
+  const totExpense = sum(totals);
+  const totPassive = sum([...Array(12)].map((_,i)=>passiveForMonth(i)));
+  const savRate = (totIncome - totExpense) / totIncome;
+  const passRatio = totPassive / totIncome;
+  const expRatio = totExpense / totIncome;
+
+  $('savingsRate').textContent = fmtPct(savRate);
+  $('savingsRateDelta').innerHTML = savRate >= .2 ? '<span class="badge good">เกินเป้า 20%</span>' :
+                                   savRate >= .1 ? '<span class="badge warn">ผ่านขั้นต่ำ 10%</span>' : '<span class="badge bad">ต่ำกว่า 10%</span>';
+  $('passiveRatio').textContent = fmtPct(passRatio);
+  $('passiveRatioDelta').innerHTML = passRatio>=.3?'<span class="badge good">เริ่มดี</span>':'<span class="badge warn">ต่ำมาก ต้องเร่งสร้าง</span>';
+  $('expRatio').textContent = fmtPct(expRatio);
+  $('expRatioDelta').innerHTML = expRatio<.7?'<span class="badge good">สบาย</span>':expRatio<.9?'<span class="badge warn">ตึง</span>':'<span class="badge bad">วิกฤติ</span>';
+
+  const liq = liquidityProjection();
+  const minLiq = Math.min(...liq);
+  $('minLiquidity').textContent = fmtTHB(minLiq);
+  $('minLiquidityDelta').textContent = `ต่ำสุดในเดือน ${MONTHS[liq.indexOf(minLiq)]}`;
+
+  // Long-term: stitch all past years in history + active-year projection + future years
+  const longLabels = [], longData = [], longHist = [];
+  const histYears = Object.keys(state.history).map(Number).sort((a,b)=>a-b);
+  histYears.forEach(y => {
+    const h = state.history[y];
+    if (!h || !h.monthlyLiquidity) return;
+    h.monthlyLiquidity.forEach((v,i)=>{
+      longLabels.push(`'${String(y).slice(2)} ${MONTHS[i]}`);
+      longData.push(null); longHist.push(v);
+    });
+  });
+  // Active year — projection
+  liq.forEach((v,i)=>{
+    longLabels.push(`'${String(state.activeYear).slice(2)} ${MONTHS[i]}`);
+    longData.push(v); longHist.push(null);
+  });
+  // Future projection: replay the active year's monthly income/expense pattern N times forward.
+  // (No external forecasts — chart reflects "if your current dashboard pattern continues …")
+  let bal = liq[11];
+  const monthlyIncArr = [...Array(12)].map((_,i)=>incomeForMonth(i));
+  const monthlyExpArr = totals;
+  for (let yOff=1; yOff<=PROJECTION_YEARS; yOff++) {
+    const projYear = state.activeYear + yOff;
+    for (let i=0; i<12; i++) {
+      bal += monthlyIncArr[i] - monthlyExpArr[i];
+      longLabels.push(`'${String(projYear).slice(2)} ${MONTHS[i]}`);
+      longData.push(bal);
+      longHist.push(null);
+    }
+  }
+  destroy('chartLongTerm');
+  charts.chartLongTerm = new Chart($('chartLongTerm'), {
+    type:'line',
+    data:{ labels:longLabels,
+      datasets:[
+        { label:'Past Actual (History)', data: longHist, borderColor:'#ff6b81', backgroundColor:'rgba(255,107,129,.12)', fill:true, tension:.3, pointRadius:0, spanGaps:false },
+        { label:`${state.activeYear}+ Projection`, data: longData, borderColor:'#5ce1c0', backgroundColor:'rgba(92,225,192,.16)', fill:true, tension:.3, pointRadius:0, spanGaps:false }
+      ]},
+    options: chartOpts({currency:true, x_ticks:18})
+  });
+
+  // Expense trend with MA(3) and linear fit
+  const priorMonthly = [...Array(12)].map((_,i)=>priorExp(i));
+  const histExp = [...priorMonthly, ...totals]; // 24 points: prior year + active year
+  const py = state.activeYear - 1, ay = state.activeYear;
+  const labels = [...MONTHS.map(m=>`'${String(py).slice(2)} ${m}`), ...MONTHS.map(m=>`'${String(ay).slice(2)} ${m}`)];
+  const ma3 = histExp.map((_,i)=> i<2 ? null : (histExp[i]+histExp[i-1]+histExp[i-2])/3);
+  // linear regression
+  const xs = histExp.map((_,i)=>i);
+  const n = xs.length, sx=sum(xs), sy=sum(histExp), sxy=xs.reduce((s,x,i)=>s+x*histExp[i],0), sxx=xs.reduce((s,x)=>s+x*x,0);
+  const slope = (n*sxy - sx*sy) / (n*sxx - sx*sx);
+  const intercept = (sy - slope*sx)/n;
+  const lin = xs.map(x=>intercept + slope*x);
+
+  destroy('chartExpTrend');
+  charts.chartExpTrend = new Chart($('chartExpTrend'), {
+    type:'line', data:{ labels,
+      datasets:[
+        { label:'Monthly Expense', data:histExp, borderColor:'#7c9cff', backgroundColor:'rgba(124,156,255,.12)', fill:true, tension:.25, pointRadius:2 },
+        { label:'MA(3)', data:ma3, borderColor:'#5ce1c0', backgroundColor:'transparent', tension:.3, pointRadius:0 },
+        { label:'Trend', data:lin, borderColor:'#ffb454', backgroundColor:'transparent', borderDash:[5,4], pointRadius:0 }
+      ]},
+    options: chartOpts({currency:true, x_ticks:12})
+  });
+
+  // Income composition (stacked) — active year + N projection years (same pattern repeated)
+  const projYears = [...Array(PROJECTION_YEARS)].map((_,k)=> state.activeYear + 1 + k);
+  const yearLabels = [String(state.activeYear), ...projYears.map(String)];
+  const annualSalary = sum(state.salary)+sum(state.bonus);
+  const salaryRow  = [annualSalary, ...projYears.map(()=> annualSalary)];
+  const passiveRow = [totPassive,  ...projYears.map(()=> totPassive)];
+  const expenseRow = [totExpense,  ...projYears.map(()=> totExpense)];
+
+  destroy('chartIncomeStack');
+  charts.chartIncomeStack = new Chart($('chartIncomeStack'), {
+    type:'bar',
+    data:{ labels:yearLabels,
+      datasets:[
+        { label:'Active Income', data:salaryRow, backgroundColor:'#7c9cff', stack:'inc' },
+        { label:'Passive Income', data:passiveRow, backgroundColor:'#5ce1c0', stack:'inc' },
+        { label:'Expense', data:expenseRow.map(x=>-x), backgroundColor:'#ff6b81', stack:'exp' }
+      ]},
+    options: chartOpts({stacked:true, currency:true})
+  });
+
+  // Recommendations
+  const reco = $('trendReco'); reco.innerHTML='';
+  if (savRate < 0.1) pushTip(reco,`<b>เพิ่ม Saving rate</b> — ปัจจุบัน ${fmtPct(savRate)}; ตั้งเป้าอย่างน้อย <b>20%</b> ของรายได้รวม (${fmtTHB(totIncome*.2)}/ปี) ก่อนนำเข้าลงทุนระยะยาว`, savRate<0?'bad':'warn');
+  else pushTip(reco,`<b>Saving rate ${fmtPct(savRate)}</b> ผ่านเกณฑ์แล้ว — ส่วนเกินควรย้ายเข้า dividend stock / REIT เพื่อสร้าง passive income`, 'good');
+
+  if (passRatio < 0.3) {
+    const targetPassive = totExpense * 0.5;
+    pushTip(reco,`<b>Passive ratio ${fmtPct(passRatio)} ต่ำ</b> — ตั้งเป้า passive income ให้ครอบคลุม <b>50% ของค่าใช้จ่าย</b> (~${fmtTHB(targetPassive)}/ปี) ภายใน 2-3 ปี · กรอก dividend/REIT/Rental เพิ่มในตาราง FCF เพื่อเห็น trajectory ฉายอนาคต`, 'warn');
+  }
+
+  const avgFixed = (sum(state.fixed)+sum(state.utility))/12;
+  const passiveMonthly = totPassive/12;
+  if (passiveMonthly < avgFixed)
+    pushTip(reco,`<b>Passive Income/เดือน (${fmtTHB(passiveMonthly)}) ยังไม่ครอบคลุม Fixed+Utility Cost (${fmtTHB(avgFixed)})</b> — เพิ่ม dividend ให้ถึง <b>${fmtTHB(avgFixed*12)}</b>/ปีก่อนเป็นเป้า Milestone #1`, 'bad');
+
+  const priorTotal = sum(priorMonthly) || 1;
+  const expGrowth = (sum(totals) - priorTotal) / priorTotal;
+  pushTip(reco, `<b>Trend ค่าใช้จ่าย YoY: ${expGrowth>=0?'+':''}${fmtPct(expGrowth)}</b> — ${expGrowth>0?'ระวัง lifestyle inflation: ตั้งเพดานค่าใช้จ่ายปี '+(state.activeYear+1)+' ไว้ที่ไม่เกิน '+ fmtTHB(sum(totals)*1.03)+' (เพิ่มไม่เกิน 3%)':'คุมค่าใช้จ่ายได้ดี รักษาวินัยนี้ต่อ'}`, expGrowth>0.1?'warn':'good');
+
+  const cashflowVar = stdev([...Array(12)].map((_,i)=>fcfForMonth(i)));
+  pushTip(reco, `<b>ความผันผวน FCF: ${fmtTHB(cashflowVar)} (SD)</b> — เดือนที่ outstanding สูง (Feb, Mar, Apr, Oct, Nov) ทำให้ FCF สวิง; แนะนำกระจาย premium ประกัน/ค่าเทอมเป็นรายเดือนเพื่อ smooth liquidity`, 'info');
+}
+
+function stdev(arr){ const m=sum(arr)/arr.length; return Math.sqrt(sum(arr.map(x=>(x-m)**2))/arr.length); }
+
+/* ----------- VIEW 4: Passive ----------- */
+function renderPassive() {
+  const totals = totalExpenseAllMonths();
+  const totPassive = sum([...Array(12)].map((_,i)=>passiveForMonth(i)));
+  const avgFixed = (sum(state.fixed)+sum(state.utility))/12;
+  const avgExp = sum(totals)/12;
+  const needFixed = avgFixed*12;
+  const needAll = avgExp*12;
+  const gap = needAll - totPassive;
+
+  $('passive69').textContent = fmtTHB(totPassive);
+  $('passiveNeed').textContent = fmtTHB(needFixed);
+  $('passiveNeedAll').textContent = fmtTHB(needAll);
+  $('passiveGap').textContent = fmtTHB(gap);
+  $('passiveGapDelta').innerHTML = gap>0 ? '<span class="badge warn">ยังขาด ต้องเสริมพอร์ตปันผล</span>' : '<span class="badge good">เพียงพอแล้ว 🎉</span>';
+
+  // Bar: passive vs fixed vs variable
+  const passSeries = [...Array(12)].map((_,i)=>passiveForMonth(i));
+  const fixSeries  = [...Array(12)].map((_,i)=>state.fixed[i]+state.utility[i]);
+  const varSeries  = [...Array(12)].map((_,i)=> state.living[i]+state.variable[i]);
+  destroy('chartPassive');
+  charts.chartPassive = new Chart($('chartPassive'), {
+    type:'bar',
+    data:{ labels:MONTHS,
+      datasets:[
+        { label:'Fixed + Utility', data:fixSeries, backgroundColor:'#7c9cff', stack:'e' },
+        { label:'Living + Variable', data:varSeries, backgroundColor:'#ff6b81', stack:'e' },
+        { type:'line', label:'Passive Income', data:passSeries, borderColor:'#5ce1c0', backgroundColor:'rgba(92,225,192,.18)', fill:true, tension:.3, pointRadius:3 }
+      ]},
+    options: chartOpts({stacked:true, currency:true})
+  });
+
+  // Trajectory — show history years + active year + projection years
+  const histYears = Object.keys(state.history||{}).map(Number).sort((a,b)=>a-b);
+  const futureYearsList = [...Array(PROJECTION_YEARS)].map((_,k)=> state.activeYear + 1 + k);
+  const trajYears = [...histYears, state.activeYear, ...futureYearsList];
+  // Actual passive per year: history → snapshot · activeYear → totPassive (live) · future → null
+  const actualPassive = trajYears.map(y => {
+    if (y < state.activeYear) {
+      const h = state.history[y];
+      return h && h.dividend ? h.dividend.reduce((s,v)=>s+(+v||0),0) : null;
+    }
+    if (y === state.activeYear) return totPassive;
+    return null;
+  });
+  const planPassive = trajYears.map(y => (state.passivePlan && state.passivePlan[y]) || 0);
+  const targetByYear  = trajYears.map(()=> needAll);
+  const fixedTargetByYear = trajYears.map(()=> needFixed);
+  destroy('chartPassiveTraj');
+  charts.chartPassiveTraj = new Chart($('chartPassiveTraj'), {
+    type:'bar',
+    data:{ labels: trajYears,
+      datasets:[
+        { label:'Plan',   data: planPassive,   backgroundColor:'#7c9cff' },
+        { label:'Actual', data: actualPassive, backgroundColor:'#5ce1c0' },
+        { type:'line', label:'Target: Cover Fixed Cost', data: fixedTargetByYear, borderColor:'#ffb454', borderDash:[5,4], pointRadius:0 },
+        { type:'line', label:'Target: Cover All Expense', data: targetByYear,      borderColor:'#ff6b81', borderDash:[2,3], pointRadius:0 }
+      ]},
+    options: chartOpts({currency:true})
+  });
+
+  // Plan / Actual editable table
+  renderPassivePlanTable(trajYears, planPassive, actualPassive);
+
+  // Recommendations
+  const reco = $('passiveReco'); reco.innerHTML='';
+  // Target passive income amounts at conservative yields
+  const yields = { div: 0.05, reit: 0.07, gov: 0.025 };
+  const needCapitalAll  = needAll  / yields.div;
+  const needCapitalFix  = needFixed / yields.div;
+  pushTip(reco,
+    `<b>Milestone #1 — Passive ครอบคลุม Fixed Cost</b> (${fmtTHB(needFixed)}/ปี): ต้องมีเงินต้น ≥ <b>${fmtTHB(needCapitalFix)}</b> ที่ yield 5% (dividend stock + REIT)`, 'info');
+  pushTip(reco,
+    `<b>Milestone #2 — Passive ครอบคลุมรายจ่ายทั้งหมด</b> (${fmtTHB(needAll)}/ปี): ต้องมีเงินต้น ≥ <b>${fmtTHB(needCapitalAll)}</b> ที่ yield 5% — ภาวะอิสรภาพการเงิน (FI)`, 'info');
+
+  // Portfolio mix recommendation
+  pushTip(reco, `
+    <b>Suggested Passive Income Mix</b> (อิงโปรไฟล์ปัจจุบัน: เงินเดือนมั่นคง + ค่าใช้จ่ายผันผวนตาม insurance/tuition):<br>
+    • <b>40%</b> หุ้นปันผลไทย (SET High Dividend / Banks / Energy) — yield 4-6%<br>
+    • <b>25%</b> REIT/Infrastructure Fund — yield 5-7% สม่ำเสมอ smooth FCF<br>
+    • <b>15%</b> Global Dividend ETF (VYM/SCHD) — กระจายความเสี่ยงค่าเงิน<br>
+    • <b>10%</b> Bond/Gov Bill — สำรองสภาพคล่อง 6 เดือน<br>
+    • <b>10%</b> Crypto staking / Digital Asset — สิทธิ์ใน upside (เริ่มเห็น dividend 500฿ ใน Jan)
+  `, 'good');
+
+  // Action items
+  pushTip(reco, `<b>Action ปี 2569</b>: ขั้นต่ำเริ่มจัดสรร salary 20% (~${fmtTHB(sum(state.salary)*.2)}/ปี) เข้าพอร์ต dividend + REIT รายเดือนแบบ DCA · เป้าทำให้ dividend monthly ≥ <b>${fmtTHB(avgFixed)}</b>/เดือนภายในปี 2571`, 'warn');
+
+  const monthsCovered = passSeries.filter((p,i)=> p >= (state.fixed[i]+state.utility[i])).length;
+  pushTip(reco, `<b>ปัจจุบัน Passive ครอบคลุม Fixed Cost ได้ ${monthsCovered}/12 เดือน</b> — ตั้งเป้าให้ครอบคลุมทุกเดือนภายใน 2-3 ปี`, monthsCovered>0?'info':'warn');
+}
+
+/* ----- Passive Plan vs Actual table (Trajectory) ----- */
+function renderPassivePlanTable(years, planArr, actualArr) {
+  const tbody = $('passivePlanTable').querySelector('tbody');
+  tbody.innerHTML = '';
+  years.forEach((y, idx) => {
+    const isPast    = y < state.activeYear;
+    const isActive  = y === state.activeYear;
+    const plan      = planArr[idx] || 0;
+    const actual    = actualArr[idx];
+    const hasActual = actual != null;
+    const delta     = hasActual ? actual - plan : null;
+    const pctOfPlan = hasActual && plan > 0 ? actual / plan : null;
+    let tagHtml = '';
+    if (isPast)         tagHtml = '<span class="badge good" style="font-size:9px">history</span>';
+    else if (isActive)  tagHtml = '<span class="badge info" style="font-size:9px">active (live)</span>';
+    else                tagHtml = '<span class="badge warn" style="font-size:9px">forecast</span>';
+    const tr = document.createElement('tr');
+    tr.className = isPast ? 'actual' : 'forecast';
+    tr.innerHTML = `
+      <td class="month-cell">${y} ${tagHtml}</td>
+      <td class="num"><input data-passive-plan="${y}" value="${Math.round(plan)}"/></td>
+      <td class="num"><b>${hasActual ? fmtTHB(actual) : '—'}</b></td>
+      <td class="num ${delta==null?'':(delta>=0?'pos':'neg')}">${delta==null?'—':(delta>=0?'+':'')+fmtTHB(delta)}</td>
+      <td class="num">${pctOfPlan==null?'—':fmtPct(pctOfPlan)}</td>`;
+    tbody.appendChild(tr);
+  });
+  wirePassivePlanInputs();
+}
+function wirePassivePlanInputs() {
+  document.querySelectorAll('input[data-passive-plan]').forEach(el => {
+    if (el.dataset.wired === '1') return;
+    el.dataset.wired = '1';
+    el.addEventListener('change', () => {
+      const year = +el.dataset.passivePlan;
+      const val  = +el.value || 0;
+      if (!state.passivePlan) state.passivePlan = {};
+      state.passivePlan[year] = val;
+      saveState();
+      renderAll();
+    });
+  });
+}
+
+/* ==============================================================
+   Chart helpers + DOM helpers
+   ============================================================== */
+function chartOpts(o={}) {
+  return {
+    responsive:true, maintainAspectRatio:false,
+    interaction:{ mode:'index', intersect:false },
+    plugins:{
+      legend:{ position:'top', labels:{boxWidth:10, padding:12} },
+      tooltip:{
+        backgroundColor:'#0e1530', borderColor:'#222b48', borderWidth:1,
+        callbacks:{ label: c=>` ${c.dataset.label}: ${o.currency? fmtTHB(c.parsed.y) : c.parsed.y}` }
+      }
+    },
+    scales:{
+      x:{ stacked: !!o.stacked, ticks:{ maxRotation:0, autoSkip:true, maxTicksLimit: o.x_ticks||12 }, grid:{ color:'#1a2240'} },
+      y:{ stacked: !!o.stacked, ticks:{ callback: v => o.currency? '฿'+(v/1000).toFixed(0)+'k' : v }, grid:{ color:'#1a2240'} }
+    }
+  };
+}
+const $ = id => document.getElementById(id);
+
+function wireInputs() {
+  document.querySelectorAll('input[data-key]').forEach(el=>{
+    if (el.dataset.wired === '1') return;
+    el.dataset.wired = '1';
+    el.addEventListener('change', e=>{
+      const key = el.dataset.key;
+      const val = +el.value || 0;
+      if (el.dataset.idx === undefined) {
+        // global scalar input (e.g. monthlyIncome)
+        state[key] = val;
+      } else {
+        state[key][+el.dataset.idx] = val;
+      }
+      recomputeDerived();   // refresh fixed + living after every change
+      saveState();
+      renderAll();
+    });
+  });
+}
+function wireActionButtons() {
+  document.querySelectorAll('button.act-btn').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      const idx = +b.dataset.idx;
+      if (b.dataset.act === 'lock') {
+        state.isActual[idx] = true;
+      } else {
+        state.isActual[idx] = false;
+      }
+      saveState();
+      renderAll();
+    });
+  });
+}
+function updatePills() {
+  const lastActual = state.isActual.lastIndexOf(true);
+  const firstForecast = state.isActual.indexOf(false);
+  $('actualPill').textContent = lastActual>=0 ? `Actual: Jan–${MONTHS[lastActual]}` : 'Actual: —';
+  $('forecastPill').textContent = firstForecast>=0 ? `Forecast: ${MONTHS[firstForecast]}–Dec` : 'Forecast: —';
+}
+// Swap year tokens {Y} (active) and {P} (prior) inside every element tagged with data-year-label
+function applyYearLabels() {
+  const Y = state.activeYear, P = Y - 1;
+  document.title = `Expenditure & FCF Dashboard · ${Y}`;
+  document.querySelectorAll('[data-year-label]').forEach(el => {
+    el.textContent = el.dataset.yearLabel.replace(/\{Y\}/g, Y).replace(/\{P\}/g, P);
+  });
+  // Long-term liquidity title — spans full history + projection horizon
+  const histYears = Object.keys(state.history||{}).map(Number).sort((a,b)=>a-b);
+  const first = histYears[0] || Y;
+  const last  = Y + PROJECTION_YEARS;
+  const lt = $('longTermTitle'); if (lt) lt.textContent = `ฉาย Liquidity ระยะยาว ${first} → ${last}`;
+  const is = $('incomeStackTitle'); if (is) is.textContent = `สัดส่วน Income Composition (ปี ${Y} → ${last})`;
+  const pt = $('passiveTrajTitle'); if (pt) pt.textContent = `Passive Income — Trajectory ${Y} → ${last}`;
+}
+function pushTip(parent, html, kind='info') {
+  const d = document.createElement('div');
+  d.className = 'tip ' + (kind==='good'?'good':kind==='warn'?'warn':kind==='bad'?'bad':'');
+  d.innerHTML = html;
+  parent.appendChild(d);
+}
+
+/* ==============================================================
+   App init
+   ============================================================== */
+function setView(name) {
+  document.querySelectorAll('.view').forEach(v=> v.classList.toggle('active', v.id==='view-'+name));
+  document.querySelectorAll('#nav button').forEach(b=> b.classList.toggle('active', b.dataset.view===name));
+  const Y = state.activeYear;
+  const last = Y + PROJECTION_YEARS;
+  const titles = {
+    expense:[`ค่าใช้จ่ายรายเดือน · ${Y}`, 'หมวด Fixed Cost + Variable พร้อมเปรียบเทียบปีก่อน'],
+    fcf:[`FCF / Liquidity · ${Y}`, 'ภาพคล่องจนถึงสิ้นปีและฉาย runway'],
+    trend:['Trend &amp; วิเคราะห์', 'เทรนด์ค่าใช้จ่าย รายรับ และคำแนะนำ'],
+    passive:[`Passive Income · ${Y} → ${last}`, 'สัดส่วน passive vs ค่าใช้จ่าย พร้อมคำแนะนำพอร์ต']
+  };
+  $('viewTitle').innerHTML = titles[name][0];
+  $('viewSub').innerHTML = `วันนี้ <span>${new Date().toLocaleDateString('en-CA')}</span> · ${titles[name][1]}`;
+}
+document.getElementById('nav').addEventListener('click', e=>{
+  const b = e.target.closest('button[data-view]');
+  if (b) setView(b.dataset.view);
+});
+$('resetBtn').addEventListener('click', ()=>{ if (confirm('คืนค่าเริ่มต้นทั้งหมด? (ข้อมูลที่กรอกเองจะหาย)')) resetState(); });
+
+// Export current state to a JSON file (offline backup)
+$('exportBtn').addEventListener('click', ()=>{
+  const payload = { version: LS_KEY, savedAt: new Date().toISOString(), state };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const ts = new Date().toISOString().replace(/[:.]/g,'-').slice(0,16);
+  a.href = url; a.download = `expenditure-fcf-backup-${ts}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+});
+
+// Import state from a JSON backup file
+$('importBtn').addEventListener('click', ()=> $('importFile').click());
+$('importFile').addEventListener('change', e=>{
+  const f = e.target.files[0]; if (!f) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const parsed = JSON.parse(ev.target.result);
+      const incoming = parsed.state || parsed;   // accept raw or wrapped
+      if (!incoming || typeof incoming !== 'object') throw new Error('รูปแบบไฟล์ไม่ถูกต้อง');
+      state = Object.assign(defaultState(), incoming);
+      recomputeDerived(state);
+      saveState();
+      renderAll();
+      alert('โหลดข้อมูลสำเร็จ ✓');
+    } catch (err) {
+      alert('ไม่สามารถอ่านไฟล์ได้: ' + err.message);
+    }
+    $('importFile').value = '';
+  };
+  reader.readAsText(f);
+});
+
+function renderAll() { applyYearLabels(); updatePills(); renderExpense(); renderFcf(); renderTrend(); renderPassive(); }
+
+$('today').textContent = new Date().toLocaleDateString('en-CA');
+$('curMonthLabel').textContent = `${MONTHS[CURRENT_MONTH_IDX]} ${state.activeYear}`;
+updateSavedPill();
+renderAll();
+setView('expense');   // ensure title + subtitle reflect dynamic year on first paint
+
+/* ==============================================================
+   CLOUD SYNC — auth listener, real-time updates, sign-in/out wiring
+   ============================================================== */
+function setUserPill(user) {
+  const pill = $('userPill'), email = $('userEmail'), avatar = $('userAvatar'), so = $('signOutBtn');
+  if (user) {
+    pill.style.display = 'inline-flex';
+    so.style.display = 'inline-flex';
+    email.textContent = user.displayName ? user.displayName.split(' ')[0] : user.email.split('@')[0];
+    avatar.textContent = (user.displayName||user.email).trim().charAt(0).toUpperCase();
+    pill.title = user.email;
+  } else {
+    pill.style.display = 'none';
+    so.style.display = 'none';
+  }
+}
+function showLogin(msg) {
+  $('loginErr').textContent = msg || '';
+  $('loginOverlay').classList.add('show');
+}
+function hideLogin() {
+  $('loginOverlay').classList.remove('show');
+}
+
+if (CLOUD_ENABLED) {
+  // Sign-in button
+  $('googleSignInBtn').addEventListener('click', async () => {
+    $('loginErr').textContent = '';
+    try {
+      const provider = new firebase.auth.GoogleAuthProvider();
+      await cloudAuth.signInWithPopup(provider);
+    } catch (e) {
+      $('loginErr').textContent = 'Sign-in failed: ' + (e.message||e);
+    }
+  });
+  // Sign-out button
+  $('signOutBtn').addEventListener('click', async () => {
+    if (cloudUnsub) { cloudUnsub(); cloudUnsub = null; }
+    await cloudAuth.signOut();
+  });
+
+  // Auth state watcher
+  cloudAuth.onAuthStateChanged(async (user) => {
+    if (!user) {
+      setUserPill(null);
+      showLogin();
+      return;
+    }
+    // Whitelist check — only emails added to /whitelist/{email} can read/write
+    try {
+      const wl = await cloudDb.collection('whitelist').doc(user.email).get();
+      if (!wl.exists) {
+        showLogin(`Email "${user.email}" ยังไม่ได้รับอนุญาต ติดต่อ admin เพื่อเพิ่มเข้า whitelist`);
+        await cloudAuth.signOut();
+        return;
+      }
+    } catch (e) {
+      // If rules block the read, treat as not-whitelisted
+      showLogin(`เข้าถึง whitelist ไม่ได้: ${e.message}`);
+      await cloudAuth.signOut();
+      return;
+    }
+    hideLogin();
+    setUserPill(user);
+    // Initial load from Firestore
+    const docRef = cloudDb.collection('families').doc(FAMILY_DOC_ID);
+    try {
+      const snap = await docRef.get();
+      if (snap.exists && snap.data().state) {
+        const cloudState = snap.data().state;
+        state = Object.assign(defaultState(), cloudState);
+        recomputeDerived(state);
+        renderAll();
+        const ts = snap.data().savedAt;
+        if (ts) updateSavedPill(ts);
+      } else {
+        // First time — push current local state up
+        await docRef.set({
+          state, savedAt: new Date().toISOString(),
+          savedBy: user.email, savedByName: user.displayName||user.email
+        });
+      }
+    } catch (e) {
+      console.error('Cloud load failed:', e);
+    }
+    // Real-time listener — other family members' edits flow in here
+    cloudUnsub = docRef.onSnapshot((snap) => {
+      if (cloudWriting) return;  // ignore echo from our own write
+      if (!snap.exists) return;
+      const data = snap.data();
+      if (!data.state) return;
+      // Don't clobber if the doc was written by us moments ago
+      if (data.savedBy === user.email
+          && data.savedAt
+          && (Date.now() - new Date(data.savedAt).getTime()) < 2000) return;
+      state = Object.assign(defaultState(), data.state);
+      recomputeDerived(state);
+      renderAll();
+      if (data.savedAt) updateSavedPill(data.savedAt);
+      const pill = $('savedPill');
+      if (pill && data.savedByName) pill.title = `Last edit by ${data.savedByName} at ${new Date(data.savedAt).toLocaleString()}`;
+    });
+  });
+} else {
+  // Cloud disabled — pure localStorage mode (current behavior preserved)
+  setUserPill(null);
+}
+</script>
+</body>
+</html>
